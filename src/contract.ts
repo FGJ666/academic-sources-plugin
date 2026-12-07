@@ -63,7 +63,7 @@ export const DEFAULT_SOURCES: AcademicSourceConfig[] = [
     id: 'arxiv',
     name: 'arXiv',
     enabled: false,
-    apiBaseUrl: 'http://export.arxiv.org/api/query',
+    apiBaseUrl: 'https://export.arxiv.org/api/query',
     searchEndpoint: 'search',
     maxResults: 5,
     defaultLanguage: 'en',

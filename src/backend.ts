@@ -167,8 +167,8 @@ function createWikipediaClient(fetcher: HttpFetcher, userAgent: string): SourceC
   };
 }
 
-function createArxivClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
-  const API = mirror || 'http://export.arxiv.org/api/query';
+function createArxivClient(fetcher: HttpFetcher, mirror?: string, userAgent?: string): SourceClient {
+  const API = mirror || 'https://export.arxiv.org/api/query';
   
   return {
     getSourceId() { return 'arxiv'; },
@@ -176,13 +176,16 @@ function createArxivClient(fetcher: HttpFetcher, mirror?: string): SourceClient 
       const articles: SearchResult[] = [];
       for (const term of queries) {
         const url = new URL(API);
-        url.searchParams.set('search_query', `all:${encodeURIComponent(term)}`);
+        url.searchParams.set('search_query', `all:${term}`);
         url.searchParams.set('start', '0');
         url.searchParams.set('max_results', String(maxResults));
         url.searchParams.set('sortBy', 'relevance');
         url.searchParams.set('sortOrder', 'descending');
         
-        const res = await fetcher(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
+        const res = await fetcher(url, {
+          headers: { 'User-Agent': userAgent ?? 'AcademicSources/1.0', Accept: 'application/atom+xml' },
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000)
+        });
         if (!res.ok) throw new Error(`arXiv returned HTTP ${res.status}`);
         const xml = await res.text();
         
@@ -352,7 +355,7 @@ function createDOAJClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
 function createSourceClient(sourceId: string, fetcher: HttpFetcher, userAgent: string, mirror?: string): SourceClient | null {
   switch (sourceId) {
     case 'wikipedia': return createWikipediaClient(fetcher, userAgent);
-    case 'arxiv': return createArxivClient(fetcher, mirror);
+    case 'arxiv': return createArxivClient(fetcher, mirror, userAgent);
     case 'pubmed': return createPubMedClient(fetcher, mirror);
     case 'semantic-scholar': return createSemanticScholarClient(fetcher, mirror);
     case 'doaj': return createDOAJClient(fetcher, mirror);
@@ -489,6 +492,9 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
       const queries = parseQueries(result, min, max);
       const allArticles: SearchResult[] = [];
       
+      // Track per-source outcomes for detailed error reporting
+      const sourceOutcomes: Array<{ sourceId: string; resultCount: number; error?: string }> = [];
+      
       // Search each enabled source
       for (const sourceId of sources) {
         const client = createSourceClient(sourceId, fetcher, userAgent, mirrors[sourceId]);
@@ -497,16 +503,24 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
         try {
           const articles = await client.search(queries, searchSignal, { maxResults: perSearch * queries.length, split, perSearch });
           allArticles.push(...articles);
+          sourceOutcomes.push({ sourceId, resultCount: articles.length });
         } catch (error) {
-          console.error(`[AcademicSources] Source ${sourceId} failed:`, error);
-          // Continue with other sources
+          const message = error instanceof Error ? error.message : String(error);
+          sourceOutcomes.push({ sourceId, resultCount: 0, error: message });
+          console.warn(`[AcademicSources] Source ${sourceId} failed: ${message}`);
         }
       }
       
       // Deduplicate articles across sources (by DOI or title+author)
       const uniqueArticles = deduplicateArticles(allArticles);
       
-      if (!uniqueArticles.length) throw new Error('No readable articles matched from any enabled source. Try a more specific request or turn Academic Sources off.');
+      if (!uniqueArticles.length) {
+        // Build detailed per-source error message
+        const details = sourceOutcomes.map(o => 
+          o.error ? `${o.sourceId}: ${o.error}` : `${o.sourceId}: returned ${o.resultCount} result${o.resultCount === 1 ? '' : 's'}`
+        ).join('; ');
+        throw new Error(`No readable articles matched from any enabled source (${details}). Try a more specific request or turn Academic Sources off.`);
+      }
       
       const root = join(ctx.dataDirectory, 'sources');
       searchSignal.throwIfAborted();
