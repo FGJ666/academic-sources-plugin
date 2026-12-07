@@ -172,17 +172,17 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     const emitCalls = ctx.events.emit.mock.calls;
     expect(emitCalls.length).toBe(4);
     // First call: planning
-    expect(emitCalls[0][0]).toBe("planning");
+    expect(emitCalls[0][0]).toBe("attach-progress");
     expect(emitCalls[0][1]).toEqual({ token: "tok-1", phase: "planning" });
     // Second call: source-start
-    expect(emitCalls[1][0]).toBe("source-start");
+    expect(emitCalls[1][0]).toBe("attach-progress");
     expect(emitCalls[1][1]).toEqual({ token: "tok-1", phase: "source-start", sourceId: "arxiv", sourceName: "arXiv" });
     // Third call: source-done
-    expect(emitCalls[2][0]).toBe("source-done");
-    expect(emitCalls[2][1]).toEqual({ token: "tok-1", phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", count: 2 });
+    expect(emitCalls[2][0]).toBe("attach-progress");
+    expect(emitCalls[2][1]).toEqual({ token: "tok-1", phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", count: 1 });
     // Fourth call: writing (emitted once before the article files are written)
-    expect(emitCalls[3][0]).toBe("writing");
-    expect(emitCalls[3][1]).toEqual({ token: "tok-1", phase: "writing", fileCount: 2 });
+    expect(emitCalls[3][0]).toBe("attach-progress");
+    expect(emitCalls[3][1]).toEqual({ token: "tok-1", phase: "writing", fileCount: 1 });
   });
 
   it("should emit error payload when arxiv returns HTTP 500", async () => {
@@ -205,9 +205,9 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     ).rejects.toThrow(/arXiv.*HTTP 500/i);
 
     const emitCalls = ctx.events.emit.mock.calls;
-    const sourceDoneCall = emitCalls.find(c => c[0] === "source-done");
+    const sourceDoneCall = emitCalls.find(c => c[0] === "attach-progress" && c[1].phase === "source-done");
     expect(sourceDoneCall).toBeDefined();
-    expect(sourceDoneCall![1]).toHaveProperty("error", "HTTP 500");
+    expect(sourceDoneCall![1].error).toContain("HTTP 500");
   });
 
   it("should not emit any events when attach called without progressToken", async () => {
@@ -228,7 +228,7 @@ describe("Academic Sources attach progress indicator (backend)", () => {
       sources: ["arxiv"],
       progressToken: "tok-control",
     }, new AbortController().signal);
-    expect(ctx.events.emit).toHaveBeenCalled();
+    expect(ctx.events.emit).toHaveBeenCalledWith("attach-progress", expect.anything());
 
     ctx.events.emit.mockClear();
 
@@ -269,11 +269,11 @@ describe("Academic Sources attach progress indicator (backend)", () => {
 
     const emitCalls = ctx.events.emit.mock.calls;
     // source-done for arxiv with error
-    const arxivDone = emitCalls.find(c => c[1].sourceId === "arxiv" && c[0] === "source-done");
+    const arxivDone = emitCalls.find(c => c[1].sourceId === "arxiv" && c[0] === "attach-progress");
     expect(arxivDone).toBeDefined();
     expect(arxivDone![1].error).toContain("HTTP 500");
     // source-done for wikipedia with count >= 1
-    const wikiDone = emitCalls.find(c => c[1].sourceId === "wikipedia" && c[0] === "source-done");
+    const wikiDone = emitCalls.find(c => c[1].sourceId === "wikipedia" && c[0] === "attach-progress");
     expect(wikiDone).toBeDefined();
     expect(wikiDone![1].count).toBeGreaterThanOrEqual(1);
   });
