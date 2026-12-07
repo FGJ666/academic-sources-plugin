@@ -461,4 +461,78 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
 
     cleanup();
   });
+
+  it("starts a fresh banner for a new request while a partial-failure warning is still lingering", async () => {
+    const cleanup = setupAndOpenDialog();
+    try {
+      const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+      expect(typeof listener).toBe("function");
+
+      // --- First interception: leave a partial-failure warning on screen ---
+      const first = await triggerAttach();
+      const firstAttachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+      const firstToken = firstAttachArgs?.progressToken;
+      expect(typeof firstToken).toBe("string");
+
+      listener({
+        pluginId: "academic-sources",
+        topic: "attach-progress",
+        data: { token: firstToken, phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", error: "arXiv returned HTTP 500" },
+      });
+      listener({
+        pluginId: "academic-sources",
+        topic: "attach-progress",
+        data: { token: firstToken, phase: "source-done", sourceId: "wikipedia", sourceName: "Wikipedia", count: 2 },
+      });
+
+      // Swap in the native timers before faking so the 2.5s auto-dismiss timer does
+      // not recurse through jsdom's window.setTimeout, and can be controlled.
+      globalThis.setTimeout = nativeSetTimeout as any;
+      globalThis.clearTimeout = nativeClearTimeout as any;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        resolveAttach!({ paths: ["/tmp/x.md"], progress: { ok: ["Wikipedia"], failed: ["arXiv"] } });
+        await first.pending;
+        await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+
+        const warningBanner = document.querySelector('[data-testid="academic-sources-progress"]');
+        expect(warningBanner?.getAttribute("data-state")).toBe("warning");
+        expect(document.querySelector('[data-testid="academic-sources-progress-text"]')?.textContent)
+          .toBe("arXiv unavailable — searched Wikipedia");
+
+        // Deliberately do NOT advance 2500ms: the warning banner is still lingering.
+
+        // --- Second interception while the warning lingers ---
+        const second = await triggerAttach();
+        const secondAttachArgs = mockCtx.call.mock.calls.filter((c: any[]) => c[0] === "attach").at(-1)?.[1] as any;
+        const secondToken = secondAttachArgs?.progressToken;
+        expect(typeof secondToken).toBe("string");
+        expect(secondToken).not.toBe(firstToken);
+
+        // A brand-new request must start a fresh banner (not reuse the warning one).
+        const freshBanner = document.querySelector('[data-testid="academic-sources-progress"]');
+        expect(document.querySelector('[data-testid="academic-sources-progress-text"]')?.textContent).toBe("Planning search…");
+        expect(freshBanner?.getAttribute("data-state")).not.toBe("warning");
+
+        // The new request's notifications must be accepted (carry the new token).
+        listener({
+          pluginId: "academic-sources",
+          topic: "attach-progress",
+          data: { token: secondToken, phase: "source-start", sourceName: "arXiv" },
+        });
+        expect(document.querySelector('[data-testid="academic-sources-progress-text"]')?.textContent).toBe("Searching arXiv…");
+
+        // Resolving the new request removes its banner.
+        resolveAttach!({ paths: ["/tmp/y.md"], progress: { ok: ["arXiv"], failed: [] } });
+        await second.pending;
+        await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+
+        expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeFalsy();
+      } finally {
+        vi.useRealTimers();
+      }
+    } finally {
+      cleanup();
+    }
+  });
 });
