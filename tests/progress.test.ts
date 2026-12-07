@@ -170,7 +170,7 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     ).resolves.toBeTruthy(); // attach should succeed, we just need the emit calls
 
     const emitCalls = ctx.events.emit.mock.calls;
-    expect(emitCalls.length).toBe(3);
+    expect(emitCalls.length).toBe(4);
     // First call: planning
     expect(emitCalls[0][0]).toBe("planning");
     expect(emitCalls[0][1]).toEqual({ token: "tok-1", phase: "planning" });
@@ -180,6 +180,9 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     // Third call: source-done
     expect(emitCalls[2][0]).toBe("source-done");
     expect(emitCalls[2][1]).toEqual({ token: "tok-1", phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", count: 2 });
+    // Fourth call: writing (emitted once before the article files are written)
+    expect(emitCalls[3][0]).toBe("writing");
+    expect(emitCalls[3][1]).toEqual({ token: "tok-1", phase: "writing", fileCount: 2 });
   });
 
   it("should emit error payload when arxiv returns HTTP 500", async () => {
