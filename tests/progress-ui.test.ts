@@ -422,4 +422,43 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
       cleanup();
     }
   });
+
+  it("derives the partial-failure warning from the attach result, not notification order", async () => {
+    const cleanup = setupAndOpenDialog();
+    const { pending } = await triggerAttach();
+
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
+
+    const attachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+    const token = attachArgs?.progressToken;
+    expect(typeof token).toBe("string");
+
+    const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+    expect(typeof listener).toBe("function");
+
+    // Only the planning notification — no source-done events at all. The warning
+    // can therefore only be produced from the attach result's progress summary.
+    listener({
+      pluginId: "academic-sources",
+      topic: "attach-progress",
+      data: { token, phase: "planning" },
+    });
+
+    // jsdom's window.setTimeout calls back into the global setTimeout; swap in the
+    // native timers so a real (non-recursing) auto-dismiss timer can be scheduled
+    // once the implementation derives the warning from the attach result.
+    globalThis.setTimeout = nativeSetTimeout as any;
+    globalThis.clearTimeout = nativeClearTimeout as any;
+
+    resolveAttach!({ paths: ["/tmp/x.md"], progress: { ok: ["Wikipedia"], failed: ["arXiv"] } });
+    await pending;
+    await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+
+    const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
+    const banner = document.querySelector('[data-testid="academic-sources-progress"]');
+    expect(progressText?.textContent).toBe("arXiv unavailable — searched Wikipedia");
+    expect(banner?.getAttribute("data-state")).toBe("warning");
+
+    cleanup();
+  });
 });
