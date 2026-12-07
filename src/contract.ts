@@ -37,10 +37,12 @@ export interface AttachInput {
   sources?: string[];
   mirrors?: Record<string, string>;
   timeout?: number;
+  progressToken?: string;
 }
 
 export interface AttachOutput {
   paths: string[];
+  progress?: { ok: string[]; failed: string[] };
 }
 
 export interface PlannerPrompt {

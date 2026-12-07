@@ -177,6 +177,7 @@ export function activate(ctx: {
   registerSubmissionInterceptor(interceptor: { id: string; intercept(input: unknown, context: unknown): Promise<unknown> }): () => void;
   call(name: string, input: unknown): Promise<unknown>;
   signal: AbortSignal;
+  onNotification?(listener: (event: { pluginId: string; topic: string; data?: unknown }) => void): () => void;
 }) {
   let armed: { route: string; composer: Element; launchedAt: number; opening: boolean } | undefined;
   let lastRoute = ctx.app.pathname();
@@ -185,6 +186,100 @@ export function activate(ctx: {
   let dialog: { dispose: () => void } | undefined;
   let updateOptions: (() => void) | undefined;
   let preferences = readPreferences();
+
+  // Live attach progress banner state (one request at a time).
+  let progressEl: HTMLElement | undefined;
+  let progressTextEl: HTMLElement | undefined;
+  let progressToken: string | undefined;
+  let progressTimer: ReturnType<typeof setTimeout> | undefined;
+  let progressOkNames: string[] = [];
+  let progressFailedNames: string[] = [];
+  let progressActive = false;
+
+  function removeProgress() {
+    if (progressTimer !== undefined) {
+      clearTimeout(progressTimer);
+      progressTimer = undefined;
+    }
+    progressEl?.remove();
+    progressEl = undefined;
+    progressTextEl = undefined;
+    progressToken = undefined;
+    progressActive = false;
+  }
+
+  function showProgress() {
+    removeProgress();
+    const el = document.createElement('div');
+    el.setAttribute('data-testid', 'academic-sources-progress');
+    el.setAttribute('role', 'status');
+    el.className = 'lh-academic-sources-progress';
+    const spinner = document.createElement('span');
+    spinner.setAttribute('data-testid', 'academic-sources-progress-spinner');
+    spinner.className = 'lh-academic-sources-progress-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.setAttribute('data-testid', 'academic-sources-progress-text');
+    text.className = 'lh-academic-sources-progress-text';
+    text.textContent = 'Planning search…';
+    el.append(spinner, text);
+    const composer = document.querySelector(COMPOSER);
+    if (composer?.parentNode) {
+      composer.parentNode.insertBefore(el, composer);
+    } else {
+      el.classList.add('lh-academic-sources-progress-floating');
+      document.body.appendChild(el);
+    }
+    progressEl = el;
+    progressTextEl = text;
+    progressActive = true;
+  }
+
+  function settleProgress(token: string, succeeded: boolean, summary?: { ok: string[]; failed: string[] }) {
+    if (token !== progressToken) return;
+    progressActive = false;
+    progressToken = undefined;
+    const ok = summary?.ok ?? progressOkNames;
+    const failed = summary?.failed ?? progressFailedNames;
+    if (succeeded && failed.length && ok.length) {
+      if (progressTextEl) progressTextEl.textContent = `${failed.join(', ')} unavailable — searched ${ok.join(', ')}`;
+      progressEl?.setAttribute('data-state', 'warning');
+      if (progressTimer !== undefined) clearTimeout(progressTimer);
+      progressTimer = setTimeout(removeProgress, 2500);
+    } else {
+      removeProgress();
+    }
+  }
+
+  const disposeProgress = ctx.onNotification?.((event) => {
+    if (!event || event.topic !== 'attach-progress') return;
+    const data = event.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    const update = data as Record<string, unknown>;
+    if (!progressEl || !progressTextEl || update.token !== progressToken) return;
+    switch (update.phase) {
+      case 'planning':
+        progressTextEl.textContent = 'Planning search…';
+        break;
+      case 'source-start':
+        if (typeof update.sourceName === 'string') progressTextEl.textContent = `Searching ${update.sourceName}…`;
+        break;
+      case 'source-done':
+        if (typeof update.sourceName === 'string') {
+          if (typeof update.count === 'number') {
+            progressTextEl.textContent = `${update.sourceName}: ${update.count} article(s)`;
+            if (!progressOkNames.includes(update.sourceName)) progressOkNames.push(update.sourceName);
+          } else {
+            if (!progressFailedNames.includes(update.sourceName)) progressFailedNames.push(update.sourceName);
+            if (typeof update.error === 'string') progressEl?.setAttribute('title', update.error);
+          }
+        }
+        break;
+      case 'writing':
+        if (typeof update.fileCount === 'number') progressTextEl.textContent = `Preparing ${update.fileCount} files…`;
+        break;
+    }
+  });
 
   function openOptions(anchor: HTMLButtonElement, route: string, composer: Element) {
     if (dialog) return;
@@ -406,15 +501,35 @@ export function activate(ctx: {
         return;
       }
       context.signal.throwIfAborted();
-      const result = await ctx.call('attach', { text: input.content.text, ...preferences, sources: preferences.enabledSources }) as { paths: string[] };
-      context.signal.throwIfAborted();
-      if (armed !== selection || syncRoute() !== route) throw new Error('Academic Sources was toggled off. Send again without it.');
-      if (!Array.isArray(result?.paths) || !result.paths.length) throw new Error('Academic Sources did not return any attachment paths.');
-      const references = result.paths.map(quotePath).join('\n');
-      context.onAccepted(() => {
-        if (armed === selection) { armed = undefined; reconcile(); updateOptions?.(); }
+
+      const token = globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = Math.floor(Math.random() * 16);
+        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
       });
-      return { ...input, content: { ...input.content, text: `${input.content.text}\n\n${references}` } };
+      if (!progressActive) {
+        progressOkNames = [];
+        progressFailedNames = [];
+        showProgress();
+        progressToken = token;
+      }
+
+      let succeeded = false;
+      let summary: { ok: string[]; failed: string[] } | undefined;
+      try {
+        const result = await ctx.call('attach', { text: input.content.text, ...preferences, sources: preferences.enabledSources, progressToken: token }) as { paths: string[]; progress?: { ok: string[]; failed: string[] } };
+        context.signal.throwIfAborted();
+        if (armed !== selection || syncRoute() !== route) throw new Error('Academic Sources was toggled off. Send again without it.');
+        if (!Array.isArray(result?.paths) || !result.paths.length) throw new Error('Academic Sources did not return any attachment paths.');
+        const references = result.paths.map(quotePath).join('\n');
+        context.onAccepted(() => {
+          if (armed === selection) { armed = undefined; reconcile(); updateOptions?.(); }
+        });
+        succeeded = true;
+        summary = result.progress;
+        return { ...input, content: { ...input.content, text: `${input.content.text}\n\n${references}` } };
+      } finally {
+        settleProgress(token, succeeded, summary);
+      }
     },
   });
 
@@ -429,6 +544,8 @@ export function activate(ctx: {
     document.removeEventListener('submit', recordLaunch, true);
     document.removeEventListener('keydown', recordLaunch, true);
     unregister();
+    disposeProgress?.();
+    removeProgress();
     dialog?.dispose();
     dialog = undefined;
     item?.remove();
