@@ -1,0 +1,134 @@
+/* Academic Sources Plugin Styles */
+
+.lh-academic-sources-dialog-title {
+  margin: 0 0 1rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.lh-academic-sources-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
+.lh-academic-sources-menu-item:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.lh-academic-sources-menu-item[data-enabled="true"] {
+  font-weight: 500;
+}
+
+.lh-academic-sources-menu-item::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  flex-shrink: 0;
+}
+
+.lh-academic-sources-menu-item[data-enabled="true"]::before {
+  background: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23ffffff'%3E%3Cpath fill-rule='evenodd' d='M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  background-size: 0.75rem;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Settings rows */
+.lh-academic-sources-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.lh-academic-sources-setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.lh-academic-sources-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.lh-academic-sources-setting-description {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.lh-academic-sources-setting-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lh-academic-sources-setting-control select,
+.lh-academic-sources-setting-control input[type="checkbox"] {
+  font-size: 0.875rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.lh-academic-sources-setting-control select:disabled,
+.lh-academic-sources-setting-control input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Checkbox group for sources */
+.lh-academic-sources-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.lh-academic-sources-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.lh-academic-sources-checkbox-item input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.lh-academic-sources-checkbox-item label {
+  font-size: 0.875rem;
+  color: var(--foreground);
+  cursor: pointer;
+  flex: 1;
+}
+
+.lh-academic-sources-checkbox-item:has(input:disabled) {
+  opacity: 0.5;
+}

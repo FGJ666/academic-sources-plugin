@@ -1,0 +1,34 @@
+{
+  "apiVersion": 1,
+  "id": "academic-sources",
+  "name": "Academic Sources",
+  "version": "0.1.0",
+  "minAppVersion": "0.7.0",
+  "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
+  "author": "Community",
+  "license": "MIT",
+  "main": "main.js",
+  "backend": "backend.cjs",
+  "styles": "styles.css",
+  "keywords": [
+    "academic",
+    "research",
+    "arxiv",
+    "pubmed",
+    "doaj",
+    "semantic-scholar",
+    "wikipedia",
+    "literature-search",
+    "open-access"
+  ],
+  "categories": [
+    "education",
+    "research",
+    "productivity"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FGJ666/academic-sources-plugin"
+  },
+  "homepage": "https://github.com/FGJ666/academic-sources-plugin#readme"
+}

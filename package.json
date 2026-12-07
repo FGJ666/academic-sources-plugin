@@ -1,0 +1,20 @@
+{
+  "name": "academic-sources-plugin",
+  "version": "0.1.0",
+  "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "install:local": "node scripts/install-plugin-local.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0",
+    "@types/node": "^22.0.0"
+  }
+}
