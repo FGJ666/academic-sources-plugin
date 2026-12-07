@@ -1,78 +1,104 @@
-# Academic Sources Plugin for LearnHarness
+# Academic Sources for LearnHarness
 
-Search multiple academic sources for your next message and attach article text as lesson sources. Supports Wikipedia, arXiv, PubMed, DOAJ, and Semantic Scholar with per-source enable/disable controls.
+Attach real academic papers to your next chat message. Academic Sources plans a search with your cheap model, queries the sources you enable, deduplicates what comes back, and attaches the article text as lesson sources — so the agent answers from primary literature instead of guessing.
 
-## Features
+Supports **Wikipedia, arXiv, PubMed, DOAJ, and Semantic Scholar**, each toggleable on its own.
 
-- **Multi-source search**: Search across Wikipedia, arXiv, PubMed, DOAJ, and Semantic Scholar
-- **Per-source controls**: Enable/disable each source individually in settings
-- **Smart query planning**: Uses LearnHarness's cheap model to plan optimal search terms
-- **Automatic attachment**: Fetches articles, splits into sections, attaches as markdown sources
-- **On-device privacy**: Search queries go to public APIs; no private data leaves your machine
+## What it does
+
+- **Plans the search** — uses the LearnHarness *Cheap* model slot to turn your request into 1–10 concrete search topics.
+- **Searches only what you enabled** — every source has its own toggle; your selection is passed straight through to the backend.
+- **Deduplicates across sources** — merges the same paper arriving from arXiv and Semantic Scholar by DOI, or by normalized title plus first author.
+- **Attaches clean markdown** — writes one file per article, optionally split into Introduction and sections, and references the files in your message.
+- **Shows progress while it works** — a compact bar above the composer steps through `Planning search…` → `Searching arXiv…` → `arXiv: 3 article(s)` → `Preparing 3 files…`.
+- **Reports partial failures honestly** — if one source is down but another works, you still get the articles, plus a short warning such as `arXiv unavailable — searched Wikipedia` (hover for the underlying error).
+- **Keeps your data local** — queries go to public APIs; nothing private leaves the machine and no account is required.
 
 ## Install
 
-### From Releases (recommended, no build needed)
+Requires **LearnHarness 0.7.0+** and a configured **Cheap** model slot (used only for query planning).
+
+### From Releases (no build needed)
+
+Download `academic-sources-dist.zip` from the [latest release](https://github.com/FGJ666/academic-sources-plugin/releases/latest) and unzip it into your plugins directory:
+
 ```bash
-# Download latest release from GitHub Releases
 unzip academic-sources-dist.zip -d "<plugins-dir>/academic-sources/dist"
 ```
 
-### From Source (requires Node 20+, npm)
+### From source
+
 ```bash
 git clone https://github.com/FGJ666/academic-sources-plugin.git
 cd academic-sources-plugin
-npm install
+npm ci
 npm run build
-cp -r dist "<plugins-dir>/academic-sources/dist"
+node scripts/install-plugin-local.mjs "<plugins-dir>"
 ```
 
-Or use the install script:
-```bash
-node academic-sources-plugin/scripts/install-plugin-local.mjs "<plugins-dir>"
-```
-
-Restart LearnHarness (Cmd+Q, then open). Go to Settings → Community plugins and enable **Academic Sources**.
+Restart LearnHarness (Cmd+Q, then open), then enable **Academic Sources** under **Settings → Community plugins**.
 
 ## Usage
 
-1. Enable the plugin in Settings
-2. Open the attachment menu (paperclip icon) in any chat
-3. Click **Academic Sources…** to configure:
-   - **Enable Academic Sources**: Toggle on/off for the current chat
-   - **Minimum/Maximum searches**: How many distinct search terms to try (1–10)
-   - **Articles per search**: Results per search term (1–5)
-   - **Deconstruct files**: Split articles into Introduction + sections
-   - **Enabled Sources**: Check which sources to search (Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar)
-4. Type your question and send — the plugin will search enabled sources and attach relevant articles
+1. Enable the plugin in **Settings → Community plugins**.
+2. In a chat, open the attachment menu (paperclip) and click **Academic Sources…**.
+3. Turn the feature on for this chat and pick your sources.
+4. Send your question. The progress bar runs above the composer; when it finishes, the article files are attached and referenced in your message.
+
+### Settings
+
+| Setting | Range | Default | Meaning |
+| --- | --- | --- | --- |
+| Enable Academic Sources | on/off | off | Arms the plugin for the current chat |
+| Minimum searches | 1–10 | 1 | Fewest search topics the planner may produce |
+| Maximum searches | 1–10 | 3 | Most search topics the planner may produce |
+| Articles per search | 1–5 | 1 | Results kept per search topic, per source |
+| Deconstruct files | on/off | on | Split each article into Introduction and sections |
+| Timeout | 30–600 s | 300 s | Overall budget for planning + all source requests |
+| Enabled sources | per-source toggles | Wikipedia | Which APIs to query |
+| Source mirrors | text | empty | Optional custom API base URL per source |
+
+At least one source must stay enabled.
 
 ## Sources
 
-| Source | Description | API | Rate Limits |
-|--------|-------------|-----|-------------|
-| **Wikipedia** | General knowledge, concepts, history | MediaWiki API | Generous, with backoff |
-| **arXiv** | Physics, CS, Math, Biology preprints | arXiv API | 1 req/3s, polite use |
-| **PubMed** | Biomedical literature | NCBI E-utilities | 3 req/s without key |
-| **DOAJ** | Open access journals across disciplines | DOAJ API v2 | Reasonable limits |
-| **Semantic Scholar** | AI/ML, CS, Biology papers with citations | Semantic Scholar API | 100 req/5min |
+| Source | Best for | API | Notes |
+| --- | --- | --- | --- |
+| **arXiv** | Physics, CS, math, biology preprints | `export.arxiv.org/api/query` (HTTPS) | Atom XML; query terms go to arXiv |
+| **Wikipedia** | Background concepts and definitions | MediaWiki API | Plain-text extracts, disambiguation pages filtered out |
+| **PubMed** | Biomedical literature | NCBI E-utilities | Two-step search + fetch; abstracts only |
+| **DOAJ** | Open-access journals across fields | DOAJ API v2 | Bibliographic metadata and abstracts |
+| **Semantic Scholar** | CS/AI papers with citation context | Graph API | May rate-limit; surfaced as a source warning, not a hard failure |
 
-## Settings
+Each source request has a 30-second timeout; the whole lookup is bounded by the **Timeout** setting.
 
-| Setting | Range | Default | Description |
-|---------|-------|---------|-------------|
-| Enable Academic Sources | on/off | off | Toggle for current chat |
-| Minimum searches | 1–10 | 1 | Fewest distinct search terms |
-| Maximum searches | 1–10 | 3 | Most distinct search terms |
-| Articles per search | 1–5 | 1 | Results per search term |
-| Deconstruct files | on/off | on | Split into sections |
-| Enabled Sources | checkboxes | Wikipedia | Which sources to search |
+## Troubleshooting
 
-## Requirements
+**"Could not prepare submission (Academic Sources): …"** — the message names the failing source and the reason, for example `arXiv returned HTTP 500`. Transient API errors usually clear on retry.
 
-- LearnHarness 0.7.0+
-- Configured "Cheap" model slot in LearnHarness settings (used for query planning)
-- Internet access for source APIs
+**"No readable articles matched from any enabled source (…)"** — every enabled source either failed or returned nothing for the planned topics. The parenthesised list shows each source's outcome. Try a more specific request, enable more sources, or retry later.
+
+**"The query planner did not finish (stopReason: …)"** — the Cheap model slot failed or timed out. Reduce the maximum number of searches, or check model availability.
+
+**Nothing appears while searching** — the progress bar is inserted above the composer. If it is missing, the plugin may not be active in this window; restart LearnHarness.
+
+## Development
+
+```bash
+npm ci
+npm run typecheck   # tsc --noEmit
+npm test            # vitest, 161 tests
+npm run build       # esbuild bundle into dist/
+```
+
+The installed layout is `<plugins-dir>/academic-sources/dist/` with `manifest.json`, `main.js`, `backend.cjs`, and `styles.css`. Runtime data (cached source files) lives in the sibling `data/` directory and is never part of the build.
+
+## Privacy
+
+- Search terms are sent to the public API of each enabled source.
+- Article text is written to the plugin's local `data/sources/` directory and attached to your message.
+- No account, API key, or telemetry is required.
 
 ## License
 
-MIT
+GNU Affero General Public License v3.0 or later — see [LICENSE](LICENSE).

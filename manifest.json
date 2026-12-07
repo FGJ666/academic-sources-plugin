@@ -6,7 +6,7 @@
   "minAppVersion": "0.7.0",
   "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
   "author": "FGJ666",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "main": "main.js",
   "backend": "backend.cjs",
   "styles": "styles.css",

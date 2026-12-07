@@ -4,12 +4,35 @@
   "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
   "type": "module",
   "private": true,
+  "license": "AGPL-3.0-or-later",
+  "author": "FGJ666",
+  "homepage": "https://github.com/FGJ666/academic-sources-plugin#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FGJ666/academic-sources-plugin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FGJ666/academic-sources-plugin/issues"
+  },
+  "keywords": [
+    "learnharness",
+    "learnharness-plugin",
+    "academic",
+    "research",
+    "arxiv",
+    "pubmed",
+    "doaj",
+    "semantic-scholar",
+    "wikipedia",
+    "literature-search"
+  ],
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "install:local": "node scripts/install-plugin-local.mjs"
+    "install:local": "node scripts/install-plugin-local.mjs",
+    "release:zip": "npm run build && cd dist && zip -r ../academic-sources-dist.zip . && cd .. && echo 'Created academic-sources-dist.zip'"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
