@@ -35,6 +35,8 @@ export interface AttachInput {
   perSearch?: number;
   split?: boolean;
   sources?: string[];
+  mirrors?: Record<string, string>;
+  timeout?: number;
 }
 
 export interface AttachOutput {
