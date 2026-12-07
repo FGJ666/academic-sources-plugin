@@ -111,7 +111,26 @@ export function activate(ctx: {
           publish();
         };
         const options = (values: (string | number)[]) => values.map(value => ({ value: String(value), label: String(value) }));
-        const schema = () => ({ rows: [
+        
+        const schema = () => {
+          // Create toggle rows for each source (recreated each time to get current preferences)
+          const sourceToggles = DEFAULT_SOURCES.map(source => ({
+            key: `source:${source.id}`,
+            type: 'toggle' as const,
+            label: source.name,
+            description: `Enable ${source.name} for search`,
+            value: preferences.enabledSources.includes(source.id),
+            onChange: (value: boolean) => {
+              const newSources = value 
+                ? [...preferences.enabledSources, source.id]
+                : preferences.enabledSources.filter(id => id !== source.id);
+              // Ensure at least one source is enabled
+              if (newSources.length === 0) return;
+              set({ enabledSources: newSources });
+            }
+          }));
+          
+          return { rows: [
           { 
             key: 'enabled', type: 'toggle', label: 'Enable Academic Sources', 
             description: 'Look up sources for your next message. Search terms are sent to enabled sources.',
@@ -152,13 +171,16 @@ export function activate(ctx: {
             onChange(value: boolean) { set({ split: value }); } 
           },
           { 
-            key: 'enabledSources', type: 'checkbox-group', label: 'Enabled Sources', 
-            description: 'Select which academic sources to search. At least one must be enabled.',
-            value: preferences.enabledSources,
-            options: DEFAULT_SOURCES.map(s => ({ value: s.id, label: s.name })),
-            onChange(value: string[]) { set({ enabledSources: value }); }
+            key: 'enabledSourcesLabel', 
+            type: 'text' as const, 
+            label: 'Enabled Sources', 
+            description: 'Toggle each source individually. At least one must be enabled.',
+            value: '',
+            onChange: () => {}
           },
-        ].map(row => row.key === 'enabled' ? row : { ...row, disabled: armed?.route !== route }) });
+          ...sourceToggles,
+        ].map(row => row.key === 'enabled' ? row : { ...row, disabled: armed?.route !== route }) };
+        };
         rows = ctx.ui.mountSettingsRows(fields, schema(), { signal });
         updateOptions = publish;
         return () => {

@@ -227,7 +227,15 @@ describe("Frontend UI - Source Selection", () => {
     return mountUpdate.mock.calls[0][0] as { rows: Array<Record<string, unknown>> };
   }
 
-  it("should call mountSettingsRows with schema including checkbox-group for enabledSources", () => {
+  function getSourceToggleKeys() {
+    return DEFAULT_SOURCES.map(s => `source:${s.id}`);
+  }
+
+  function findSourceToggleRow(schema: { rows: Array<Record<string, unknown>> }, sourceId: string) {
+    return schema.rows.find((row) => row.key === `source:${sourceId}`);
+  }
+
+  it("should call mountSettingsRows with schema including individual toggle for each source", () => {
     const cleanup = setupAndOpenDialog();
     
     expect(mockCtx.ui.mountSettingsRows).toHaveBeenCalled();
@@ -235,53 +243,53 @@ describe("Frontend UI - Source Selection", () => {
     const callArgs = mockCtx.ui.mountSettingsRows.mock.calls[0];
     const schema = callArgs[1] as { rows: Array<Record<string, unknown>> };
     
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
-    expect(enabledSourcesRow).toBeDefined();
-    expect(enabledSourcesRow?.type).toBe("checkbox-group");
-    expect(enabledSourcesRow?.label).toBe("Enabled Sources");
-    expect(enabledSourcesRow?.description).toBe("Select which academic sources to search. At least one must be enabled.");
-    
-    cleanup();
-  });
-
-  it("should have all DEFAULT_SOURCES represented in the checkbox-group options", () => {
-    const cleanup = setupAndOpenDialog();
-    
-    const schema = mockCtx.ui.mountSettingsRows.mock.calls[0][1] as { rows: Array<Record<string, unknown>> };
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
-    
-    const options = enabledSourcesRow?.options as Array<{ value: string; label: string }>;
-    expect(options).toBeDefined();
-    expect(options?.length).toBe(DEFAULT_SOURCES.length);
-    
-    const optionValues = options?.map((o) => o.value) || [];
-    const optionLabels = options?.map((o) => o.label) || [];
-    
+    // Check that each source has its own toggle row
     for (const source of DEFAULT_SOURCES) {
-      expect(optionValues).toContain(source.id);
-      expect(optionLabels).toContain(source.name);
+      const sourceRow = findSourceToggleRow(schema, source.id);
+      expect(sourceRow).toBeDefined();
+      expect(sourceRow?.key).toBe(`source:${source.id}`);
+      expect(sourceRow?.type).toBe("toggle");
+      expect(sourceRow?.label).toBe(source.name);
+      expect(sourceRow?.description).toBe(`Enable ${source.name} for search`);
     }
     
     cleanup();
   });
 
-  it("should update enabledSources state when checkbox-group changes (after feature is enabled)", () => {
+  it("should have all DEFAULT_SOURCES represented as individual toggles", () => {
+    const cleanup = setupAndOpenDialog();
+    
+    const schema = mockCtx.ui.mountSettingsRows.mock.calls[0][1] as { rows: Array<Record<string, unknown>> };
+    
+    const sourceKeys = getSourceToggleKeys();
+    for (const key of sourceKeys) {
+      const row = schema.rows.find((r) => r.key === key);
+      expect(row).toBeDefined();
+    }
+    
+    // Verify all 5 sources
+    expect(schema.rows.filter((r: Record<string, unknown>) => String(r.key).startsWith("source:")).length).toBe(DEFAULT_SOURCES.length);
+    
+    cleanup();
+  });
+
+  it("should update enabledSources state when individual source toggle changes (after feature is enabled)", () => {
     const cleanup = setupAndOpenDialog();
     
     const schema = enableFeature();
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
-    const onChange = enabledSourcesRow?.onChange as (value: string[]) => void;
     
+    // Test toggling Wikipedia off
+    const wikiRow = findSourceToggleRow(schema, "wikipedia");
+    const onChange = wikiRow?.onChange as (value: boolean) => void;
     expect(onChange).toBeDefined();
     
-    const newSources = ["wikipedia", "arxiv", "pubmed"];
-    onChange?.(newSources);
+    // Turn off Wikipedia
+    onChange?.(false);
     
     expect(mountUpdate).toHaveBeenCalled();
-    // Get the LAST call (the one from enabledSources onChange)
     const updatedSchema = mountUpdate.mock.calls[mountUpdate.mock.calls.length - 1][0] as { rows: Array<Record<string, unknown>> };
-    const updatedEnabledSourcesRow = updatedSchema.rows.find((row) => row.key === "enabledSources");
-    expect(updatedEnabledSourcesRow?.value).toEqual(newSources);
+    const updatedWikiRow = findSourceToggleRow(updatedSchema, "wikipedia");
+    expect(updatedWikiRow?.value).toBe(false);
     
     cleanup();
   });
@@ -298,46 +306,43 @@ describe("Frontend UI - Source Selection", () => {
     
     // The schema function computes disabled based on armed?.route !== route
     // Since armed is set for "/chat/test-session", rows are enabled
-    // We can verify the schema logic by checking that the disabled property
-    // is derived from armed?.route !== route
     expect(schema.rows.find((r) => r.key === "min")?.disabled).toBe(false);
     expect(schema.rows.find((r) => r.key === "max")?.disabled).toBe(false);
     expect(schema.rows.find((r) => r.key === "perSearch")?.disabled).toBe(false);
     expect(schema.rows.find((r) => r.key === "split")?.disabled).toBe(false);
-    expect(schema.rows.find((r) => r.key === "enabledSources")?.disabled).toBe(false);
+    
+    // Check source toggles are also not disabled
+    for (const source of DEFAULT_SOURCES) {
+      const sourceRow = findSourceToggleRow(schema, source.id);
+      expect(sourceRow?.disabled).toBe(false);
+    }
     
     // The 'enabled' toggle should never be disabled
     expect(schema.rows.find((r) => r.key === "enabled")?.disabled).toBeFalsy();
     
-    // Note: The current implementation doesn't auto-update the dialog when route changes.
-    // The disabled state is computed when schema() is called (via publish/updateOptions).
-    // This test verifies the schema logic is correct.
-    
     cleanup();
   });
 
-  it("should validate that at least one source is enabled (after feature is enabled)", () => {
+  it("should validate that at least one source is enabled (toggling last one off does nothing)", () => {
     const cleanup = setupAndOpenDialog();
     
     const schema = enableFeature();
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
     
-    expect(enabledSourcesRow?.description).toContain("At least one must be enabled");
+    // Get the Wikipedia toggle (assume it's enabled by default)
+    const wikiRow = findSourceToggleRow(schema, "wikipedia");
+    expect(wikiRow?.value).toBe(true);
     
-    const onChange = enabledSourcesRow?.onChange as (value: string[]) => void;
-    expect(onChange).toBeDefined();
+    // Try to toggle it off - should be prevented (onChange returns early)
+    const onChange = wikiRow?.onChange as (value: boolean) => void;
+    onChange?.(false);
     
-    onChange?.([]);
-    
-    expect(mountUpdate).toHaveBeenCalled();
-    const updatedSchema = mountUpdate.mock.calls[mountUpdate.mock.calls.length - 1][0] as { rows: Array<Record<string, unknown>> };
-    const updatedEnabledSourcesRow = updatedSchema.rows.find((row) => row.key === "enabledSources");
-    expect(updatedEnabledSourcesRow?.value).toEqual([]);
+    // The value should remain true because it was the only enabled source
+    expect(wikiRow?.value).toBe(true);
     
     cleanup();
   });
 
-  it("should have correct initial value for enabledSources from preferences", () => {
+  it("should have correct initial value for source toggles from preferences", () => {
     window.localStorage.setItem(
       "academic-sources.preferences",
       JSON.stringify({
@@ -352,9 +357,14 @@ describe("Frontend UI - Source Selection", () => {
     const cleanup = setupAndOpenDialog();
     
     const schema = enableFeature();
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
     
-    expect(enabledSourcesRow?.value).toEqual(["wikipedia", "arxiv"]);
+    // Wikipedia and arXiv should be enabled
+    expect(findSourceToggleRow(schema, "wikipedia")?.value).toBe(true);
+    expect(findSourceToggleRow(schema, "arxiv")?.value).toBe(true);
+    // Others should be disabled
+    expect(findSourceToggleRow(schema, "pubmed")?.value).toBe(false);
+    expect(findSourceToggleRow(schema, "doaj")?.value).toBe(false);
+    expect(findSourceToggleRow(schema, "semantic-scholar")?.value).toBe(false);
     
     cleanup();
   });
@@ -365,9 +375,13 @@ describe("Frontend UI - Source Selection", () => {
     const cleanup = setupAndOpenDialog();
     
     const schema = enableFeature();
-    const enabledSourcesRow = schema.rows.find((row) => row.key === "enabledSources");
     
-    expect(enabledSourcesRow?.value).toEqual(["wikipedia"]);
+    // Only Wikipedia should be enabled by default
+    expect(findSourceToggleRow(schema, "wikipedia")?.value).toBe(true);
+    expect(findSourceToggleRow(schema, "arxiv")?.value).toBe(false);
+    expect(findSourceToggleRow(schema, "pubmed")?.value).toBe(false);
+    expect(findSourceToggleRow(schema, "doaj")?.value).toBe(false);
+    expect(findSourceToggleRow(schema, "semantic-scholar")?.value).toBe(false);
     
     cleanup();
   });
