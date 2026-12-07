@@ -479,7 +479,7 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
 
     const progressToken = typeof typedInput.progressToken === 'string' && typedInput.progressToken ? typedInput.progressToken : undefined;
     const progress = (data: { phase: string } & Record<string, unknown>) => {
-      if (progressToken) ctx.events.emit(data.phase, { token: progressToken, ...data });
+      if (progressToken) ctx.events.emit('attach-progress', { token: progressToken, ...data });
     };
     progress({ phase: 'planning' });
 
@@ -523,14 +523,14 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
         try {
           const sourceName = sourceDisplayNames[sourceId] ?? sourceId;
           progress({ phase: 'source-start', sourceId, sourceName });
-          const articles = await client.search(queries, searchSignal, { maxResults: MAX_ARTICLES_PER_SEARCH, split, perSearch });
+          const articles = await client.search(queries, searchSignal, { maxResults: perSearch * queries.length, split, perSearch });
           allArticles.push(...articles);
           sourceOutcomes.push({ sourceId, resultCount: articles.length });
           progress({ phase: 'source-done', sourceId, sourceName, count: articles.length });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           sourceOutcomes.push({ sourceId, resultCount: 0, error: message });
-          progress({ phase: 'source-done', sourceId, sourceName: sourceDisplayNames[sourceId] ?? sourceId, error: /\bHTTP \d{3}\b/.exec(message)?.[0] ?? message });
+          progress({ phase: 'source-done', sourceId, sourceName: sourceDisplayNames[sourceId] ?? sourceId, error: message });
           console.warn(`[AcademicSources] Source ${sourceId} failed: ${message}`);
         }
       }

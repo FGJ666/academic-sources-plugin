@@ -245,10 +245,8 @@ export function activate(ctx: {
     }
   }
 
-  const PHASE_TOPICS = ['planning', 'source-start', 'source-done', 'writing'];
   const disposeProgress = ctx.onNotification?.((event) => {
-    if (!event || typeof event.topic !== 'string') return;
-    if (event.topic !== 'attach-progress' && !PHASE_TOPICS.includes(event.topic)) return;
+    if (!event || event.topic !== 'attach-progress') return;
     const data = event.data;
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     const update = data as Record<string, unknown>;
