@@ -1,5 +1,7 @@
 # Academic Sources for LearnHarness
 
+**English** · [Русский](README.ru.md) · [中文](README.zh.md) · [Español](README.es.md)
+
 Attach real academic papers to your next chat message. Academic Sources plans a search with your cheap model, queries the sources you enable, deduplicates what comes back, and attaches the article text as lesson sources — so the agent answers from primary literature instead of guessing.
 
 Supports **Wikipedia, arXiv, PubMed, DOAJ, and Semantic Scholar**, each toggleable on its own.
