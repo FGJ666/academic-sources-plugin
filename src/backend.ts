@@ -432,6 +432,7 @@ export interface ActivationContext {
   registerSubmissionInterceptor(interceptor: { id: string; intercept(input: unknown, context: unknown): Promise<unknown> }): () => void;
   call(name: string, input: unknown): Promise<unknown>;
   signal: AbortSignal;
+  events: { emit(topic: string, data?: unknown): void };
 }
 
 export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalThis.fetch) {
@@ -475,6 +476,13 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
     if (active) throw new Error('An Academic Sources lookup is already running. Try again in a moment.');
     
     active = true;
+
+    const progressToken = typeof typedInput.progressToken === 'string' && typedInput.progressToken ? typedInput.progressToken : undefined;
+    const progress = (data: { phase: string } & Record<string, unknown>) => {
+      if (progressToken) ctx.events.emit(data.phase, { token: progressToken, ...data });
+    };
+    progress({ phase: 'planning' });
+
     const searchSignal = AbortSignal.any([ctx.signal, AbortSignal.timeout(timeout * 1000)]);
     let dir: string | undefined;
     
@@ -513,12 +521,16 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
         }
         
         try {
-          const articles = await client.search(queries, searchSignal, { maxResults: perSearch * queries.length, split, perSearch });
+          const sourceName = sourceDisplayNames[sourceId] ?? sourceId;
+          progress({ phase: 'source-start', sourceId, sourceName });
+          const articles = await client.search(queries, searchSignal, { maxResults: MAX_ARTICLES_PER_SEARCH, split, perSearch });
           allArticles.push(...articles);
           sourceOutcomes.push({ sourceId, resultCount: articles.length });
+          progress({ phase: 'source-done', sourceId, sourceName, count: articles.length });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           sourceOutcomes.push({ sourceId, resultCount: 0, error: message });
+          progress({ phase: 'source-done', sourceId, sourceName: sourceDisplayNames[sourceId] ?? sourceId, error: /\bHTTP \d{3}\b/.exec(message)?.[0] ?? message });
           console.warn(`[AcademicSources] Source ${sourceId} failed: ${message}`);
         }
       }
@@ -540,12 +552,18 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
       await mkdir(root, { recursive: true, mode: 0o700 });
       dir = await mkdtemp(join(root, 'lookup-'));
       
+      // Pre-compute the file layout so the total file count is known before writing.
+      const writingPlan = uniqueArticles.map(page => ({
+        page,
+        parts: split ? chapters(page.abstract) : [undefined] as Array<{ title: string; body: string } | undefined>,
+      }));
+      progress({ phase: 'writing', fileCount: writingPlan.reduce((sum, entry) => sum + entry.parts.length, 0) });
+
       const paths: string[] = [];
-      for (const page of uniqueArticles) {
+      for (const { page, parts } of writingPlan) {
         searchSignal.throwIfAborted();
         const safeName = (value: string, length: number) => Array.from(value.replace(/[^\p{L}\p{N}\p{M} ()_.-]/gu, ' ').replace(/\s+/g, ' ').trim()).slice(0, length).join('');
         const title = safeName(page.title, 28) || 'Article';
-        const parts = split ? chapters(page.abstract) : [undefined];
         
         for (const [index, part] of parts.entries()) {
           searchSignal.throwIfAborted();

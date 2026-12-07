@@ -37,6 +37,7 @@ export interface AttachInput {
   sources?: string[];
   mirrors?: Record<string, string>;
   timeout?: number;
+  progressToken?: string;
 }
 
 export interface AttachOutput {
