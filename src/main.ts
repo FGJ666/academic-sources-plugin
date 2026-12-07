@@ -194,6 +194,7 @@ export function activate(ctx: {
   let progressTimer: ReturnType<typeof setTimeout> | undefined;
   let progressOkNames: string[] = [];
   let progressFailedNames: string[] = [];
+  let progressActive = false;
 
   function removeProgress() {
     if (progressTimer !== undefined) {
@@ -204,6 +205,7 @@ export function activate(ctx: {
     progressEl = undefined;
     progressTextEl = undefined;
     progressToken = undefined;
+    progressActive = false;
   }
 
   function showProgress() {
@@ -230,10 +232,12 @@ export function activate(ctx: {
     }
     progressEl = el;
     progressTextEl = text;
+    progressActive = true;
   }
 
   function settleProgress(token: string, succeeded: boolean, summary?: { ok: string[]; failed: string[] }) {
     if (token !== progressToken) return;
+    progressActive = false;
     progressToken = undefined;
     const ok = summary?.ok ?? progressOkNames;
     const failed = summary?.failed ?? progressFailedNames;
@@ -502,7 +506,7 @@ export function activate(ctx: {
         const r = Math.floor(Math.random() * 16);
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
       });
-      if (!progressEl) {
+      if (!progressActive) {
         progressOkNames = [];
         progressFailedNames = [];
         showProgress();
