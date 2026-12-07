@@ -1,7 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { DEFAULT_SOURCES } from "../src/contract.js";
-
-// JSDOM setup
 import { JSDOM } from "jsdom";
 
 let dom: any;
@@ -10,6 +7,10 @@ let document: any;
 
 let MockAbortSignal: any;
 let MockAbortController: any;
+
+// Capture the native timer before setupDom() swaps globalThis.setTimeout for
+// jsdom's window.setTimeout (which recurses through jsdom's own timer internals).
+const nativeSetTimeout = globalThis.setTimeout;
 
 function setupDom() {
   dom = new JSDOM(`<!DOCTYPE html><html><body></body></html>`, {
@@ -94,7 +95,6 @@ function cleanupDom() {
   dom?.window?.close();
 }
 
-// Import the activate function after DOM setup
 let activate: typeof import("../src/main.js").activate;
 
 beforeEach(async () => {
@@ -115,6 +115,8 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
   let mountedSchema: any;
   let mountUpdate: any;
   let mountDispose: any;
+  let resolveAttach: ((value: any) => void) | undefined;
+  let rejectAttach: ((reason: any) => void) | undefined;
 
   beforeEach(() => {
     abortController = new MockAbortController();
@@ -141,6 +143,16 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
       signal: abortController.signal,
       onNotification: vi.fn(),
     };
+
+    mockCtx.call.mockImplementation((name: string) => {
+      if (name === "attach") {
+        return new Promise<void>((res, rej) => {
+          resolveAttach = res;
+          rejectAttach = rej;
+        });
+      }
+      return Promise.resolve({});
+    });
   });
 
   function setupDomForReconcile() {
@@ -172,19 +184,6 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
     return academicSourcesItem;
   }
 
-  function setupAndOpenDialog(initialRoute: string = "/chat/test-session") {
-    mockCtx.app.pathname.mockReturnValue(initialRoute);
-
-    setupDomForReconcile();
-
-    const cleanup = activate(mockCtx);
-
-    const menuItem = clickAcademicSourcesMenuItem();
-    expect(menuItem).toBeTruthy();
-
-    return cleanup;
-  }
-
   function enableFeature() {
     const schema = mockCtx.ui.mountSettingsRows.mock.calls[0][1] as { rows: Array<Record<string, unknown>> };
     const enabledRow = schema.rows.find((row) => row.key === "enabled");
@@ -192,11 +191,46 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
     expect(onChange).toBeDefined();
     onChange?.(true);
     expect(mountUpdate).toHaveBeenCalled();
-    return mountUpdate.mock.calls[0][0] as { rows: Array<Record<string, unknown>> };
   }
 
-  it("should show progress banner while attach is pending (text starts with 'Planning search')", () => {
+  function setupAndOpenDialog(initialRoute: string = "/chat/test-session") {
+    mockCtx.app.pathname.mockReturnValue(initialRoute);
+    setupDomForReconcile();
+    const cleanup = activate(mockCtx);
+    const menuItem = clickAcademicSourcesMenuItem();
+    expect(menuItem).toBeTruthy();
+    enableFeature();
+    return cleanup;
+  }
+
+  async function triggerAttach() {
+    // Grab the interceptor that the plugin registered during activate()
+    const config = mockCtx.registerSubmissionInterceptor.mock.calls.at(-1)?.[0];
+    expect(config).toBeDefined();
+    expect(typeof config.intercept).toBe("function");
+
+    // Fire a text submission. Since `call('attach')` returns a non-resolving promise,
+    // the interceptor stays pending and the banner should be visible.
+    const pending = config.intercept(
+      { type: "text", content: { text: "test query" } },
+      {
+        sessionId: "test-session",
+        messages: [],
+        signal: new MockAbortSignal(),
+        onAccepted: () => {},
+      }
+    );
+
+    // Give the interceptor a tick to start the attach call
+    await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+    // Return the still-pending attach promise wrapped, so callers that only need
+    // the tick can `await triggerAttach()` without awaiting the deferred attach.
+    return { pending };
+  }
+
+  it("should show progress banner while attach is pending (text starts with 'Planning search')", async () => {
     const cleanup = setupAndOpenDialog();
+    await triggerAttach();
 
     const progressBanner = document.querySelector('[data-testid="academic-sources-progress"]');
     expect(progressBanner).toBeTruthy();
@@ -208,17 +242,26 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
 
   it("should receive onNotification with the same token and phase 'source-start' -> text 'Searching arXiv…'", async () => {
     const cleanup = setupAndOpenDialog();
+    await triggerAttach();
 
-    // Simulate the backend calling onNotification with a valid progress token.
-    // The token is captured from the attach args in real flow.
-    mockCtx.onNotification.mockClear();
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
 
-    const token = "tok-test";
-    mockCtx.onNotification({ pluginId: "academic-sources", topic: "attach-progress", data: { token, phase: "source-start", sourceId: "arxiv", sourceName: "arXiv" } });
+    // Capture the token the frontend actually passed into the attach call
+    const attachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+    const token = attachArgs?.progressToken;
+    expect(typeof token).toBe("string");
 
-    const progressBanner = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(progressBanner).toBeTruthy();
-    const progressText = progressBanner?.querySelector('[data-testid="academic-sources-progress-text"]');
+    // The plugin registers a listener with ctx.onNotification(listener).
+    const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+    expect(typeof listener).toBe("function");
+
+    listener({
+      pluginId: "academic-sources",
+      topic: "attach-progress",
+      data: { token, phase: "source-start", sourceId: "arxiv", sourceName: "arXiv" },
+    });
+
+    const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
     expect(progressText?.textContent).toBe("Searching arXiv…");
 
     cleanup();
@@ -226,15 +269,21 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
 
   it("should keep banner text unchanged when onNotification contains a different token", async () => {
     const cleanup = setupAndOpenDialog();
+    await triggerAttach();
 
-    const progressBanner = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(progressBanner).toBeTruthy();
-    const progressText = progressBanner?.querySelector('[data-testid="academic-sources-progress-text"]');
-    // Initial text should be "Planning search…"
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
+
+    const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
     expect(progressText?.textContent).toContain("Planning search");
 
-    // Send notification with a different token
-    mockCtx.onNotification({ pluginId: "academic-sources", topic: "attach-progress", data: { token: "different-token", phase: "source-start", sourceId: "arxiv", sourceName: "arXiv" } });
+    const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+    expect(typeof listener).toBe("function");
+
+    listener({
+      pluginId: "academic-sources",
+      topic: "attach-progress",
+      data: { token: "different-token", phase: "source-start", sourceId: "arxiv", sourceName: "arXiv" },
+    });
 
     expect(progressText?.textContent).toContain("Planning search");
 
@@ -243,32 +292,30 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
 
   it("should remove banner when attach resolves (deferred resolved)", async () => {
     const cleanup = setupAndOpenDialog();
+    const { pending } = await triggerAttach();
 
-    const progressBanner = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(progressBanner).toBeTruthy();
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
 
-    // Resolve the pending attach – the banner should disappear.
-    // Simulate resolution via onAccepted or interceptor resolution.
-    // Since current implementation never creates the banner, this test fails.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    resolveAttach!({ paths: ["/tmp/x.md"] });
+    await pending;
+    await new Promise((resolve) => nativeSetTimeout(resolve, 0));
 
-    const bannerAfterResolve = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(bannerAfterResolve).toBeFalsy();
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeFalsy();
 
     cleanup();
   });
 
   it("should remove banner when attach rejects", async () => {
     const cleanup = setupAndOpenDialog();
+    const { pending } = await triggerAttach();
 
-    const progressBanner = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(progressBanner).toBeTruthy();
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
 
-    // Simulate rejection of the pending attach – the banner should disappear.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    rejectAttach!(new Error("boom"));
+    await expect(pending).rejects.toThrow("boom");
+    await new Promise((resolve) => nativeSetTimeout(resolve, 0));
 
-    const bannerAfterReject = document.querySelector('[data-testid="academic-sources-progress"]');
-    expect(bannerAfterReject).toBeFalsy();
+    expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeFalsy();
 
     cleanup();
   });

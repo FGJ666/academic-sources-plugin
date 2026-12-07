@@ -66,7 +66,7 @@ async function setupAttachProgressTest(
 
   ctx.inference.complete!.mockResolvedValue(plannerResponse || {
     stopReason: "stop",
-    content: [{ type: "text", text: '[["test query"]]' }],
+    content: [{ type: "text", text: '["test query"]' }],
   });
 
   ctx.call!.mockImplementation(async (name: string) => {
@@ -154,7 +154,7 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     const fetcher = arXivWithTwoEntries();
     const { ctx, attachHandler } = await setupAttachProgressTest(tempDir, fetcher, {
       stopReason: "stop",
-      content: [{ type: "text", text: '[["test query"]]' }],
+      content: [{ type: "text", text: '["test query"]' }],
     });
 
     await expect(
@@ -186,7 +186,7 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     const fetcher = arXiv500AndWikipediaValid();
     const { ctx, attachHandler } = await setupAttachProgressTest(tempDir, fetcher, {
       stopReason: "stop",
-      content: [{ type: "text", text: '[["test query"]]' }],
+      content: [{ type: "text", text: '["test query"]' }],
     });
 
     await expect(
@@ -211,8 +211,23 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     const fetcher = arXivWithTwoEntries();
     const { ctx, attachHandler } = await setupAttachProgressTest(tempDir, fetcher, {
       stopReason: "stop",
-      content: [{ type: "text", text: '[["test query"]]' }],
+      content: [{ type: "text", text: '["test query"]' }],
     });
+
+    // Sanity control: with a token the backend must emit progress phases, so the
+    // "no token => no events" assertion below is actually falsifiable.
+    await attachHandler!({
+      text: "test query",
+      min: 1,
+      max: 1,
+      perSearch: 1,
+      split: false,
+      sources: ["arxiv"],
+      progressToken: "tok-control",
+    }, new AbortController().signal);
+    expect(ctx.events.emit).toHaveBeenCalled();
+
+    ctx.events.emit.mockClear();
 
     // Call attach without progressToken; the backend ignores it, so attach should succeed
     const result = await attachHandler!({
@@ -234,7 +249,7 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     const fetcher = arXiv500AndWikipediaValid();
     const { ctx, attachHandler } = await setupAttachProgressTest(tempDir, fetcher, {
       stopReason: "stop",
-      content: [{ type: "text", text: '[["test query"]]' }],
+      content: [{ type: "text", text: '["test query"]' }],
     });
 
     const result = await attachHandler!({
