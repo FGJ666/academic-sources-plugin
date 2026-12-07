@@ -269,11 +269,11 @@ describe("Academic Sources attach progress indicator (backend)", () => {
 
     const emitCalls = ctx.events.emit.mock.calls;
     // source-done for arxiv with error
-    const arxivDone = emitCalls.find(c => c[1].sourceId === "arxiv" && c[0] === "attach-progress");
+    const arxivDone = emitCalls.find(c => c[0] === 'attach-progress' && (c[1] as any).phase === 'source-done' && (c[1] as any).sourceId === 'arxiv');
     expect(arxivDone).toBeDefined();
     expect(arxivDone![1].error).toContain("HTTP 500");
     // source-done for wikipedia with count >= 1
-    const wikiDone = emitCalls.find(c => c[1].sourceId === "wikipedia" && c[0] === "attach-progress");
+    const wikiDone = emitCalls.find(c => c[0] === 'attach-progress' && (c[1] as any).phase === 'source-done' && (c[1] as any).sourceId === 'wikipedia');
     expect(wikiDone).toBeDefined();
     expect(wikiDone![1].count).toBeGreaterThanOrEqual(1);
   });
