@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { activate, ActivationContext } from "../src/backend.js";
 
 interface MockContext extends Partial<ActivationContext> {
@@ -85,7 +86,7 @@ describe("Per-source failure reporting", () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join("/tmp", `academic-sources-error-test-${Date.now()}-${Math.random().toString(36).slice(2)}-`));
+    tempDir = await mkdtemp(join(tmpdir(), `academic-sources-error-test-${Date.now()}-${Math.random().toString(36).slice(2)}-`));
   });
 
   afterEach(async () => {
@@ -116,6 +117,14 @@ describe("Per-source failure reporting", () => {
       split: false,
       sources: ["arxiv"],
     }, new AbortController().signal)).rejects.toThrow(/arXiv.*HTTP 500/i);
+    await expect(attachHandler!({
+      text: "test query",
+      min: 1,
+      max: 1,
+      perSearch: 1,
+      split: false,
+      sources: ["arxiv"],
+    }, new AbortController().signal)).rejects.toThrow(/arXiv/);
   });
 
   it("should resolve with paths when arXiv fails but Wikipedia succeeds (partial success)", async () => {

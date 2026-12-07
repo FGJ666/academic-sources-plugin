@@ -492,13 +492,25 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
       const queries = parseQueries(result, min, max);
       const allArticles: SearchResult[] = [];
       
+      // Human-readable source names for user-facing messages
+      const sourceDisplayNames: Record<string, string> = {
+        'arxiv': 'arXiv',
+        'wikipedia': 'Wikipedia',
+        'pubmed': 'PubMed',
+        'semantic-scholar': 'Semantic Scholar',
+        'doaj': 'DOAJ',
+      };
+      
       // Track per-source outcomes for detailed error reporting
       const sourceOutcomes: Array<{ sourceId: string; resultCount: number; error?: string }> = [];
       
       // Search each enabled source
       for (const sourceId of sources) {
         const client = createSourceClient(sourceId, fetcher, userAgent, mirrors[sourceId]);
-        if (!client) continue;
+        if (!client) {
+          sourceOutcomes.push({ sourceId, resultCount: 0, error: 'unknown source' });
+          continue;
+        }
         
         try {
           const articles = await client.search(queries, searchSignal, { maxResults: perSearch * queries.length, split, perSearch });
@@ -515,10 +527,11 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
       const uniqueArticles = deduplicateArticles(allArticles);
       
       if (!uniqueArticles.length) {
-        // Build detailed per-source error message
-        const details = sourceOutcomes.map(o => 
-          o.error ? `${o.sourceId}: ${o.error}` : `${o.sourceId}: returned ${o.resultCount} result${o.resultCount === 1 ? '' : 's'}`
-        ).join('; ');
+        // Build detailed per-source error message with human-readable names
+        const details = sourceOutcomes.map(o => {
+          const displayName = sourceDisplayNames[o.sourceId] ?? o.sourceId;
+          return o.error ? `${displayName}: ${o.error}` : `${displayName}: returned ${o.resultCount} result${o.resultCount === 1 ? '' : 's'}`;
+        }).join('; ');
         throw new Error(`No readable articles matched from any enabled source (${details}). Try a more specific request or turn Academic Sources off.`);
       }
       
