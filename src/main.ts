@@ -211,7 +211,6 @@ export function activate(ctx: {
     const el = document.createElement('div');
     el.setAttribute('data-testid', 'academic-sources-progress');
     el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
     el.className = 'lh-academic-sources-progress';
     const spinner = document.createElement('span');
     spinner.setAttribute('data-testid', 'academic-sources-progress-spinner');
@@ -233,10 +232,13 @@ export function activate(ctx: {
     progressTextEl = text;
   }
 
-  function settleProgress(succeeded: boolean) {
+  function settleProgress(token: string, succeeded: boolean, summary?: { ok: string[]; failed: string[] }) {
+    if (token !== progressToken) return;
     progressToken = undefined;
-    if (succeeded && progressFailedNames.length && progressOkNames.length) {
-      if (progressTextEl) progressTextEl.textContent = `${progressFailedNames.join(', ')} unavailable — searched ${progressOkNames.join(', ')}`;
+    const ok = summary?.ok ?? progressOkNames;
+    const failed = summary?.failed ?? progressFailedNames;
+    if (succeeded && failed.length && ok.length) {
+      if (progressTextEl) progressTextEl.textContent = `${failed.join(', ')} unavailable — searched ${ok.join(', ')}`;
       progressEl?.setAttribute('data-state', 'warning');
       if (progressTimer !== undefined) clearTimeout(progressTimer);
       progressTimer = setTimeout(removeProgress, 2500);
@@ -263,8 +265,9 @@ export function activate(ctx: {
           if (typeof update.count === 'number') {
             progressTextEl.textContent = `${update.sourceName}: ${update.count} article(s)`;
             if (!progressOkNames.includes(update.sourceName)) progressOkNames.push(update.sourceName);
-          } else if (!progressFailedNames.includes(update.sourceName)) {
-            progressFailedNames.push(update.sourceName);
+          } else {
+            if (!progressFailedNames.includes(update.sourceName)) progressFailedNames.push(update.sourceName);
+            if (typeof update.error === 'string') progressEl?.setAttribute('title', update.error);
           }
         }
         break;
@@ -499,14 +502,17 @@ export function activate(ctx: {
         const r = Math.floor(Math.random() * 16);
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
       });
-      progressOkNames = [];
-      progressFailedNames = [];
-      showProgress();
-      progressToken = token;
+      if (!progressEl) {
+        progressOkNames = [];
+        progressFailedNames = [];
+        showProgress();
+        progressToken = token;
+      }
 
       let succeeded = false;
+      let summary: { ok: string[]; failed: string[] } | undefined;
       try {
-        const result = await ctx.call('attach', { text: input.content.text, ...preferences, sources: preferences.enabledSources, progressToken: token }) as { paths: string[] };
+        const result = await ctx.call('attach', { text: input.content.text, ...preferences, sources: preferences.enabledSources, progressToken: token }) as { paths: string[]; progress?: { ok: string[]; failed: string[] } };
         context.signal.throwIfAborted();
         if (armed !== selection || syncRoute() !== route) throw new Error('Academic Sources was toggled off. Send again without it.');
         if (!Array.isArray(result?.paths) || !result.paths.length) throw new Error('Academic Sources did not return any attachment paths.');
@@ -515,9 +521,10 @@ export function activate(ctx: {
           if (armed === selection) { armed = undefined; reconcile(); updateOptions?.(); }
         });
         succeeded = true;
+        summary = result.progress;
         return { ...input, content: { ...input.content, text: `${input.content.text}\n\n${references}` } };
       } finally {
-        settleProgress(succeeded);
+        settleProgress(token, succeeded, summary);
       }
     },
   });

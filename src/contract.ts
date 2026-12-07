@@ -42,6 +42,7 @@ export interface AttachInput {
 
 export interface AttachOutput {
   paths: string[];
+  progress?: { ok: string[]; failed: string[] };
 }
 
 export interface PlannerPrompt {

@@ -149,8 +149,8 @@
 }
 
 .lh-academic-sources-progress[data-state="warning"] {
-  border-color: #d97706;
-  color: #d97706;
+  border-color: var(--warning, #b45309);
+  color: var(--warning, #b45309);
 }
 
 .lh-academic-sources-progress-spinner {
@@ -164,16 +164,16 @@
 }
 
 .lh-academic-sources-progress[data-state="warning"] .lh-academic-sources-progress-spinner {
-  border-color: #d97706;
-  border-top-color: #d97706;
+  border-color: var(--warning, #b45309);
+  border-top-color: var(--warning, #b45309);
 }
 
 .lh-academic-sources-progress-text {
-  color: var(--muted-foreground, #999);
+  color: var(--foreground, #e6e6e6);
 }
 
 .lh-academic-sources-progress[data-state="warning"] .lh-academic-sources-progress-text {
-  color: #d97706;
+  color: var(--warning, #b45309);
 }
 
 .lh-academic-sources-progress-floating {

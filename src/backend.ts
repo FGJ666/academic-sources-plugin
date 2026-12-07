@@ -575,7 +575,11 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
       }
       
       searchSignal.throwIfAborted();
-      return { paths } as AttachOutput;
+      const progressSummary = {
+        ok: sourceOutcomes.filter(o => !o.error && o.resultCount > 0).map(o => sourceDisplayNames[o.sourceId] ?? o.sourceId),
+        failed: sourceOutcomes.filter(o => o.error).map(o => sourceDisplayNames[o.sourceId] ?? o.sourceId),
+      };
+      return { paths, progress: progressSummary } as AttachOutput;
     } catch (error) {
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
       if (error instanceof Error && (error.name === 'TimeoutError' || (!ctx.signal.aborted && searchSignal.aborted))) {
