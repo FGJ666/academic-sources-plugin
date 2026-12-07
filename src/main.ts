@@ -9,12 +9,107 @@ const SETTINGS_KEY = 'academic-sources.preferences';
 const COUNTS = Array.from({ length: 10 }, (_, index) => index + 1);
 const ARTICLE_COUNTS = COUNTS.slice(0, 5);
 
+// Inject styles for menu indicator
+if (typeof CSSStyleSheet !== 'undefined' && typeof document.adoptedStyleSheets !== 'undefined') {
+  const styleSheet = new CSSStyleSheet();
+  styleSheet.replaceSync(`
+    .lh-academic-sources-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 8px;
+    }
+    .lh-academic-sources-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: transparent;
+      border: 1.5px solid var(--border, var(--muted-foreground, #888));
+      transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      flex-shrink: 0;
+    }
+    .lh-academic-sources-menu-item[data-armed="true"] .lh-academic-sources-indicator {
+      /* Use contrasting orange that works on both dark and light themes */
+      background: #fe8019;
+      border-color: #fe8019;
+      box-shadow: 0 0 0 2px color-mix(in srgb, #fe8019 25%, transparent);
+    }
+    .lh-academic-sources-menu-item[data-armed="true"] {
+      font-weight: 500;
+      color: var(--foreground, inherit);
+    }
+    /* Hide any native checkbox appearance from LearnHarness menu */
+    .lh-academic-sources-menu-item::before,
+    .lh-academic-sources-menu-item::after {
+      display: none !important;
+      content: none !important;
+    }
+    .lh-academic-sources-menu-item input[type="checkbox"] {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      position: absolute !important;
+      left: -9999px !important;
+    }
+  `);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, styleSheet];
+} else {
+  // Fallback for environments without constructible stylesheets (e.g., JSDOM)
+  const style = document.createElement('style');
+  style.textContent = `
+    .lh-academic-sources-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 8px;
+    }
+    .lh-academic-sources-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: transparent;
+      border: 1.5px solid #888;
+      transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      flex-shrink: 0;
+    }
+    .lh-academic-sources-menu-item[data-armed="true"] .lh-academic-sources-indicator {
+      /* Contrasting orange (Gruvbox orange) */
+      background: #fe8019;
+      border-color: #fe8019;
+      box-shadow: 0 0 0 2px rgba(254, 128, 25, 0.25);
+    }
+    .lh-academic-sources-menu-item[data-armed="true"] {
+      font-weight: 500;
+    }
+    /* Hide any native checkbox appearance from LearnHarness menu */
+    .lh-academic-sources-menu-item::before,
+    .lh-academic-sources-menu-item::after {
+      display: none !important;
+      content: none !important;
+    }
+    .lh-academic-sources-menu-item input[type="checkbox"] {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      position: absolute !important;
+      left: -9999px !important;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 interface Preferences {
   min: number;
   max: number;
   perSearch: number;
   split: boolean;
   enabledSources: string[];
+  mirrors: Record<string, string>;
+  timeout: number;
 }
 
 function readPreferences(): Preferences {
@@ -28,10 +123,12 @@ function readPreferences(): Preferences {
         split: value.split, 
         perSearch: ARTICLE_COUNTS.includes(value.perSearch) ? value.perSearch : 1,
         enabledSources: value.enabledSources.length ? value.enabledSources : ['wikipedia'],
+        mirrors: value.mirrors && typeof value.mirrors === 'object' ? value.mirrors : {},
+        timeout: typeof value.timeout === 'number' && value.timeout >= 30 && value.timeout <= 600 ? value.timeout : 300,
       };
     }
   } catch { /* storage is optional */ }
-  return { min: 1, max: 3, perSearch: 1, split: true, enabledSources: ['wikipedia'] };
+  return { min: 1, max: 3, perSearch: 1, split: true, enabledSources: ['wikipedia'], mirrors: {}, timeout: 300 };
 }
 
 function hasNativeOpening(route: string): boolean {
@@ -100,8 +197,16 @@ export function activate(ctx: {
         const heading = document.createElement('h2');
         heading.className = 'lh-academic-sources-dialog-title';
         heading.textContent = 'Academic Sources';
+        
+        // Progress container for search animation
+        const progressContainer = document.createElement('div');
+        progressContainer.setAttribute('data-search-progress', '');
+        progressContainer.style.cssText = 'padding: 8px 0; font-size: 12px; color: var(--muted-foreground); min-height: 20px;';
+        progressContainer.textContent = 'Ready';
+        
         const fields = document.createElement('div');
-        container.append(heading, fields);
+        container.setAttribute('data-academic-sources-dialog', '');
+        container.append(heading, progressContainer, fields);
         let rows: { update: (schema: { rows: Array<Record<string, unknown>> }) => void; dispose: () => void } | undefined;
         const publish = () => rows?.update(schema());
         const set = (patch: Partial<Preferences>) => {
@@ -111,7 +216,43 @@ export function activate(ctx: {
           publish();
         };
         const options = (values: (string | number)[]) => values.map(value => ({ value: String(value), label: String(value) }));
-        const schema = () => ({ rows: [
+        
+        const schema = () => {
+          // Create toggle rows for each source (recreated each time to get current preferences)
+          const sourceToggles = DEFAULT_SOURCES.map(source => ({
+            key: `source:${source.id}`,
+            type: 'toggle' as const,
+            label: source.name,
+            description: `Enable ${source.name} for search`,
+            value: preferences.enabledSources.includes(source.id),
+            onChange: (value: boolean) => {
+              const newSources = value 
+                ? [...preferences.enabledSources, source.id]
+                : preferences.enabledSources.filter(id => id !== source.id);
+              // Ensure at least one source is enabled
+              if (newSources.length === 0) return;
+              set({ enabledSources: newSources });
+            }
+          }));
+
+          // Mirror URL inputs for sources that support mirrors
+          const mirrorRows = DEFAULT_SOURCES
+            .filter(s => s.id !== 'wikipedia') // Wikipedia doesn't have mirrors
+            .map(source => ({
+              key: `mirror:${source.id}`,
+              type: 'text' as const,
+              label: `${source.name} mirror URL`,
+              description: `Custom API endpoint for ${source.name} (leave empty for default).`,
+              value: preferences.mirrors[source.id] || '',
+              onChange: (value: string) => {
+                const mirrors = { ...preferences.mirrors };
+                if (value.trim()) mirrors[source.id] = value.trim();
+                else delete mirrors[source.id];
+                set({ mirrors });
+              }
+            }));
+
+          return { rows: [
           { 
             key: 'enabled', type: 'toggle', label: 'Enable Academic Sources', 
             description: 'Look up sources for your next message. Search terms are sent to enabled sources.',
@@ -152,13 +293,24 @@ export function activate(ctx: {
             onChange(value: boolean) { set({ split: value }); } 
           },
           { 
-            key: 'enabledSources', type: 'checkbox-group', label: 'Enabled Sources', 
-            description: 'Select which academic sources to search. At least one must be enabled.',
-            value: preferences.enabledSources,
-            options: DEFAULT_SOURCES.map(s => ({ value: s.id, label: s.name })),
-            onChange(value: string[]) { set({ enabledSources: value }); }
+            key: 'timeout', type: 'number', label: 'Timeout (seconds)', 
+            description: 'Maximum time to wait for all sources to respond before giving up.',
+            value: preferences.timeout,
+            min: 30, max: 600, step: 10,
+            onChange(value: number) { set({ timeout: value }); } 
           },
-        ].map(row => row.key === 'enabled' ? row : { ...row, disabled: armed?.route !== route }) });
+          { 
+            key: 'enabledSourcesLabel', 
+            type: 'text' as const, 
+            label: 'Enabled Sources', 
+            description: 'Toggle each source individually. At least one must be enabled.',
+            value: '',
+            onChange: () => {}
+          },
+          ...sourceToggles,
+          ...mirrorRows,
+        ].map(row => row.key === 'enabled' ? row : { ...row, disabled: armed?.route !== route }) };
+        };
         rows = ctx.ui.mountSettingsRows(fields, schema(), { signal });
         updateOptions = publish;
         return () => {
@@ -222,7 +374,11 @@ export function activate(ctx: {
       item.setAttribute('role', 'menuitem');
       item.setAttribute('aria-haspopup', 'dialog');
       item.className = 'lh-academic-sources-menu-item';
-      item.textContent = 'Academic Sources…';
+      // Add indicator span for active state
+      const indicator = document.createElement('span');
+      indicator.className = 'lh-academic-sources-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      item.append(indicator, 'Academic Sources…');
       item.addEventListener('click', () => {
         const current = syncRoute();
         const composer = anchor?.closest(COMPOSER);
@@ -231,8 +387,10 @@ export function activate(ctx: {
       });
       menu.append(item);
     }
-    const checked = String(armed?.route === route);
-    if (item.dataset.enabled !== checked) item.dataset.enabled = checked;
+    const isArmed = armed?.route === route;
+    item.dataset.armed = String(isArmed);
+    // Update indicator visibility via data attribute
+    item.toggleAttribute('data-armed', isArmed);
   }
 
   const unregister = ctx.registerSubmissionInterceptor({
@@ -248,7 +406,7 @@ export function activate(ctx: {
         return;
       }
       context.signal.throwIfAborted();
-      const result = await ctx.call('attach', { text: input.content.text, ...preferences }) as { paths: string[] };
+      const result = await ctx.call('attach', { text: input.content.text, ...preferences, sources: preferences.enabledSources }) as { paths: string[] };
       context.signal.throwIfAborted();
       if (armed !== selection || syncRoute() !== route) throw new Error('Academic Sources was toggled off. Send again without it.');
       if (!Array.isArray(result?.paths) || !result.paths.length) throw new Error('Academic Sources did not return any attachment paths.');
