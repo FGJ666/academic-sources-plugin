@@ -35,7 +35,6 @@ async function buildPlugin() {
     outfile: join(outdir, 'backend.cjs'),
     sourcemap: true,
     external: [],
-    banner: { js: 'import { createRequire } from "module"; const require = createRequire(import.meta.url);' },
   });
   
   // Copy manifest.json
