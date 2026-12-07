@@ -202,7 +202,8 @@ export function activate(ctx: {
     const route = syncRoute();
     const anchors = [...document.querySelectorAll<HTMLButtonElement>(`${COMPOSER} ${ANCHOR}:not([aria-disabled="true"])`)];
     const anchor = anchors.find(button => button.getAttribute('aria-expanded') === 'true');
-    const selectedAnchor = armed?.route === route ? anchors.find(button => !OPENING_DRAFT(route) || button.closest(COMPOSER) === armed.composer) : undefined;
+    const armedComposer = armed?.composer;
+    const selectedAnchor = armed ? (armed.route === route ? anchors.find(button => !OPENING_DRAFT(route) || button.closest(COMPOSER) === armedComposer) : undefined) : undefined;
     if (marked !== selectedAnchor) {
       marked?.removeAttribute(ARMED);
       selectedAnchor?.setAttribute(ARMED, '');
@@ -247,7 +248,7 @@ export function activate(ctx: {
         return;
       }
       context.signal.throwIfAborted();
-      const result = await ctx.call('attach', { text: input.content.text, ...preferences });
+      const result = await ctx.call('attach', { text: input.content.text, ...preferences }) as { paths: string[] };
       context.signal.throwIfAborted();
       if (armed !== selection || syncRoute() !== route) throw new Error('Academic Sources was toggled off. Send again without it.');
       if (!Array.isArray(result?.paths) || !result.paths.length) throw new Error('Academic Sources did not return any attachment paths.');
