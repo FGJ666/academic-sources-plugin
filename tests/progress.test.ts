@@ -277,4 +277,24 @@ describe("Academic Sources attach progress indicator (backend)", () => {
     expect(wikiDone).toBeDefined();
     expect(wikiDone![1].count).toBeGreaterThanOrEqual(1);
   });
+
+  it("includes the per-source progress summary in the attach result", async () => {
+    const fetcher = arXiv500AndWikipediaValid();
+    const { attachHandler } = await setupAttachProgressTest(tempDir, fetcher, {
+      stopReason: "stop",
+      content: [{ type: "text", text: '["test query"]' }],
+    });
+
+    const result = await attachHandler!({
+      text: "test query",
+      min: 1,
+      max: 1,
+      perSearch: 1,
+      split: false,
+      sources: ["arxiv", "wikipedia"],
+      progressToken: "tok-4",
+    }, new AbortController().signal) as { progress?: { ok: string[]; failed: string[] } };
+
+    expect(result.progress).toEqual({ ok: ["Wikipedia"], failed: ["arXiv"] });
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
+import { clearTimeout as nativeClearTimeout } from "node:timers";
 
 let dom: any;
 let window: any;
@@ -318,5 +319,107 @@ describe("Frontend UI - Academic Sources Progress Banner", () => {
     expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeFalsy();
 
     cleanup();
+  });
+
+  it("maps source-done to an article count", async () => {
+    const cleanup = setupAndOpenDialog();
+    await triggerAttach();
+
+    const attachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+    const token = attachArgs?.progressToken;
+    expect(typeof token).toBe("string");
+
+    const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+    expect(typeof listener).toBe("function");
+
+    listener({
+      pluginId: "academic-sources",
+      topic: "attach-progress",
+      data: { token, phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", count: 3 },
+    });
+
+    const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
+    expect(progressText?.textContent).toBe("arXiv: 3 article(s)");
+
+    cleanup();
+  });
+
+  it("maps writing to a file count", async () => {
+    const cleanup = setupAndOpenDialog();
+    await triggerAttach();
+
+    const attachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+    const token = attachArgs?.progressToken;
+    expect(typeof token).toBe("string");
+
+    const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+    expect(typeof listener).toBe("function");
+
+    listener({
+      pluginId: "academic-sources",
+      topic: "attach-progress",
+      data: { token, phase: "writing", fileCount: 4 },
+    });
+
+    const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
+    expect(progressText?.textContent).toBe("Preparing 4 files…");
+
+    cleanup();
+  });
+
+  it("shows a partial-failure warning and auto-dismisses after 2.5s", async () => {
+    const cleanup = setupAndOpenDialog();
+    try {
+      const { pending } = await triggerAttach();
+
+      expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
+
+      const attachArgs = mockCtx.call.mock.calls.find((c: any[]) => c[0] === "attach")?.[1] as any;
+      const token = attachArgs?.progressToken;
+      expect(typeof token).toBe("string");
+
+      const listener = mockCtx.onNotification.mock.calls.at(-1)?.[0];
+      expect(typeof listener).toBe("function");
+
+      listener({
+        pluginId: "academic-sources",
+        topic: "attach-progress",
+        data: { token, phase: "source-done", sourceId: "arxiv", sourceName: "arXiv", error: "arXiv returned HTTP 500" },
+      });
+      listener({
+        pluginId: "academic-sources",
+        topic: "attach-progress",
+        data: { token, phase: "source-done", sourceId: "wikipedia", sourceName: "Wikipedia", count: 2 },
+      });
+
+      // jsdom's window.setTimeout calls back into the global setTimeout, so
+      // installing fake timers while globalThis.setTimeout === window.setTimeout
+      // recurses (and the plugin's own setTimeout(removeProgress, 2500) would too).
+      // Swap in the real native timers first, then fake setTimeout/clearTimeout so
+      // we can step across the 2.5s auto-dismiss boundary.
+      globalThis.setTimeout = nativeSetTimeout as any;
+      globalThis.clearTimeout = nativeClearTimeout as any;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        resolveAttach!({ paths: ["/tmp/x.md"], progress: { ok: ["Wikipedia"], failed: ["arXiv"] } });
+        await pending;
+        await new Promise((resolve) => nativeSetTimeout(resolve, 0));
+
+        const progressText = document.querySelector('[data-testid="academic-sources-progress-text"]');
+        const banner = document.querySelector('[data-testid="academic-sources-progress"]');
+        expect(progressText?.textContent).toBe("arXiv unavailable — searched Wikipedia");
+        expect(banner?.getAttribute("data-state")).toBe("warning");
+
+        vi.advanceTimersByTime(2499);
+        expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeTruthy();
+
+        vi.advanceTimersByTime(1);
+        expect(document.querySelector('[data-testid="academic-sources-progress"]')).toBeFalsy();
+      } finally {
+        vi.useRealTimers();
+      }
+    } finally {
+      cleanup();
+    }
   });
 });
