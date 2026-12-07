@@ -535,5 +535,18 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
   });
 }
 
-export { createSourceClient, parseQueries, removeFileReferences, sourceDocument, chapters, DEFAULT_SOURCES, deduplicateArticles };
+export {
+  createSourceClient,
+  createWikipediaClient,
+  createArxivClient,
+  createPubMedClient,
+  createSemanticScholarClient,
+  createDOAJClient,
+  parseQueries,
+  removeFileReferences,
+  sourceDocument,
+  chapters,
+  DEFAULT_SOURCES,
+  deduplicateArticles,
+};
 export type { AcademicSourceConfig, SearchResult, SourceDocument, AttachInput, AttachOutput, SearchOptions };
