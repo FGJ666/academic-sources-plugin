@@ -9,13 +9,23 @@ import {
 
 describe("Contract types", () => {
   describe("DEFAULT_SOURCES", () => {
-    it("should have exactly 5 sources", () => {
-      expect(DEFAULT_SOURCES.length).toBe(5);
+    it("should have exactly 6 sources", () => {
+      expect(DEFAULT_SOURCES.length).toBe(6);
     });
 
     it("should have correct source IDs", () => {
       const ids = DEFAULT_SOURCES.map(s => s.id).sort();
-      expect(ids).toEqual(['arxiv', 'doaj', 'pubmed', 'semantic-scholar', 'wikipedia']);
+      expect(ids).toEqual(['arxiv', 'doaj', 'openalex', 'pubmed', 'semantic-scholar', 'wikipedia']);
+    });
+
+    it("should have openalex entry with correct properties", () => {
+      const openalex = DEFAULT_SOURCES.find(s => s.id === 'openalex');
+      expect(openalex).toBeDefined();
+      expect(openalex!.name).toBe('OpenAlex');
+      expect(openalex!.enabled).toBe(false);
+      expect(openalex!.apiBaseUrl).toBe('https://api.openalex.org/works');
+      expect(openalex!.searchEndpoint).toBe('search');
+      expect(openalex!.maxResults).toBe(5);
     });
 
     it("each source should have required properties", () => {

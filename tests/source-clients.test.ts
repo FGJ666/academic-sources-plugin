@@ -1032,3 +1032,202 @@ describe("Source Clients", () => {
     });
   });
 });
+
+describe("OpenAlex Client", () => {
+  const mockSignal = new AbortController().signal;
+  const defaultOptions: SearchOptions = { split: true, perSearch: 1, maxResults: 5 };
+
+  function createMockFetcher(responses: Map<string, Response>) {
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof URL ? input.toString() : String(input);
+      for (const [pattern, response] of responses) {
+        if (url.includes(pattern)) {
+          const body = await response.clone().text();
+          return new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
+        }
+      }
+      throw new Error(`No mock response for URL: ${url}`);
+    });
+  }
+
+  function jsonResponse(data: unknown, status = 200, headers: Record<string, string> = {}) {
+    return new Response(JSON.stringify(data), {
+      status,
+      headers: { "content-type": "application/json", ...headers },
+    });
+  }
+
+  it("should register via createSourceClient factory", () => {
+    const fetcher = vi.fn();
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+    expect(client!.getSourceId()).toBe("openalex");
+  });
+
+  it("should map and filter OpenAlex works correctly", async () => {
+    const validWork = {
+      id: "https://openalex.org/W123",
+      doi: "https://doi.org/10.1038/s41586-023-00001-2",
+      title: "Attention Is All You Need",
+      publication_year: 2017,
+      is_oa: true,
+      open_access: { is_oa: true, oa_url: "https://arxiv.org/pdf/1706.03762" },
+      primary_location: { landing_page_url: "https://arxiv.org/abs/1706.03762", pdf_url: "https://arxiv.org/pdf/1706.03762" },
+      authorships: [{ author: { display_name: "Ashish Vaswani" } }, { author: { display_name: "Noam Shazeer" } }],
+      topics: [{ display_name: "Machine Learning" }, { display_name: "Artificial Intelligence" }],
+      abstract_inverted_index: { Attention: [0], is: [1], all: [2], you: [3], need: [4] },
+    };
+
+    const nonOAWork = {
+      ...validWork,
+      id: "https://openalex.org/W456",
+      doi: "https://doi.org/10.1038/s41586-023-00002-3",
+      is_oa: false,
+      open_access: { is_oa: false, oa_url: null },
+    };
+
+    const noPdfWork = {
+      ...validWork,
+      id: "https://openalex.org/W789",
+      doi: "https://doi.org/10.1038/s41586-023-00003-4",
+      is_oa: true,
+      open_access: { is_oa: true, oa_url: null },
+      primary_location: { landing_page_url: "https://example.org/x", pdf_url: null },
+    };
+
+    const response = jsonResponse({
+      meta: {},
+      results: [validWork, nonOAWork, noPdfWork],
+    });
+
+    const fetcher = createMockFetcher(new Map([["api.openalex.org", response]]));
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    const results = await client!.search(["machine learning"], mockSignal, defaultOptions);
+
+    expect(results.length).toBe(1);
+    expect(results[0]).toEqual({
+      id: "W123",
+      title: "Attention Is All You Need",
+      authors: ["Ashish Vaswani", "Noam Shazeer"],
+      doi: "10.1038/s41586-023-00001-2",
+      url: "https://doi.org/10.1038/s41586-023-00001-2",
+      source: "openalex",
+      publishedDate: "2017",
+      abstract: "Attention is all you need",
+      categories: ["Machine Learning", "Artificial Intelligence"],
+    });
+  });
+
+  it("should construct request with correct query parameters", async () => {
+    const validWork = {
+      id: "https://openalex.org/W123",
+      doi: "https://doi.org/10.1038/s41586-023-00001-2",
+      title: "Test Paper",
+      publication_year: 2023,
+      is_oa: true,
+      open_access: { is_oa: true, oa_url: "https://example.org/pdf" },
+      primary_location: { landing_page_url: "https://example.org/abs", pdf_url: "https://example.org/pdf" },
+      authorships: [{ author: { display_name: "Test Author" } }],
+      topics: [{ display_name: "Computer Science" }],
+      abstract_inverted_index: { Test: [0], paper: [1] },
+    };
+
+    const response = jsonResponse({ meta: {}, results: [validWork] });
+    let capturedUrl: string | null = null;
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      capturedUrl = input instanceof URL ? input.toString() : String(input);
+      return response;
+    });
+
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    await client!.search(["machine learning"], mockSignal, defaultOptions);
+
+    expect(capturedUrl).not.toBeNull();
+    const url = new URL(capturedUrl!);
+    expect(url.searchParams.get("search")).toBe("machine learning");
+    expect(url.searchParams.get("filter")).toContain("is_oa:true");
+    expect(url.searchParams.get("select")).toContain("abstract_inverted_index");
+    expect(url.searchParams.get("per-page")).toBeDefined();
+  });
+
+  it("should respect maxResults cap across multiple queries", async () => {
+    const work1 = {
+      id: "https://openalex.org/W1",
+      doi: "https://doi.org/10.1000/1",
+      title: "Paper 1",
+      publication_year: 2023,
+      is_oa: true,
+      open_access: { is_oa: true, oa_url: "https://example.org/pdf1" },
+      primary_location: { landing_page_url: "https://example.org/abs1", pdf_url: "https://example.org/pdf1" },
+      authorships: [{ author: { display_name: "Author 1" } }],
+      topics: [{ display_name: "CS" }],
+      abstract_inverted_index: { Paper: [0], one: [1] },
+    };
+
+    const work2 = {
+      ...work1,
+      id: "https://openalex.org/W2",
+      doi: "https://doi.org/10.1000/2",
+      title: "Paper 2",
+      abstract_inverted_index: { Paper: [0], two: [1] },
+    };
+
+    const response1 = jsonResponse({ meta: {}, results: [work1, work2] });
+    const response2 = jsonResponse({ meta: {}, results: [work1, work2] });
+
+    const fetcher = createMockFetcher(
+      new Map([
+        ["api.openalex.org/works?search=query1", response1],
+        ["api.openalex.org/works?search=query2", response2],
+      ])
+    );
+
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    const results = await client!.search(["query1", "query2"], mockSignal, { ...defaultOptions, maxResults: 2 });
+
+    expect(results.length).toBeLessThanOrEqual(2);
+  });
+
+  it("should return empty array for empty results", async () => {
+    const response = jsonResponse({ results: [] });
+
+    const fetcher = createMockFetcher(new Map([["api.openalex.org", response]]));
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    const results = await client!.search(["nonexistent"], mockSignal, defaultOptions);
+
+    expect(results).toEqual([]);
+  });
+
+  it("should throw on HTTP 500", async () => {
+    const response = jsonResponse({ error: "Internal Server Error" }, 500);
+
+    const fetcher = createMockFetcher(new Map([["api.openalex.org", response]]));
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    await expect(client!.search(["test"], mockSignal, defaultOptions)).rejects.toThrow(/OpenAlex returned HTTP 500/);
+  });
+
+  it("should throw on HTTP 429 rate limit", async () => {
+    const response = jsonResponse({ error: "Rate limited" }, 429);
+
+    const fetcher = createMockFetcher(new Map([["api.openalex.org", response]]));
+    const client = createSourceClient("openalex", fetcher, "TestAgent/1.0");
+    expect(client).not.toBeNull();
+
+    await expect(client!.search(["test"], mockSignal, defaultOptions)).rejects.toThrow(/rate limit|429/i);
+  });
+});
