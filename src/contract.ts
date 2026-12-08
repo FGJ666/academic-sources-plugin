@@ -97,4 +97,13 @@ export const DEFAULT_SOURCES: AcademicSourceConfig[] = [
     maxResults: 5,
     defaultLanguage: 'en',
   },
+  {
+    id: 'openalex',
+    name: 'OpenAlex',
+    enabled: false,
+    apiBaseUrl: 'https://api.openalex.org/works',
+    searchEndpoint: 'search',
+    maxResults: 5,
+    defaultLanguage: 'en',
+  },
 ];

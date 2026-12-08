@@ -319,7 +319,7 @@ function createSemanticScholarClient(fetcher: HttpFetcher, mirror?: string): Sou
 
 function createDOAJClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
   const API = mirror || 'https://doaj.org/api/v2';
-  
+ 
   return {
     getSourceId() { return 'doaj'; },
     async search(queries: string[], signal: AbortSignal, { maxResults = 5 }: SearchOptions) {
@@ -328,11 +328,11 @@ function createDOAJClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
         const url = new URL(`${API}/search/articles/${encodeURIComponent(term)}`);
         url.searchParams.set('pageSize', String(maxResults));
         url.searchParams.set('page', '1');
-        
+ 
         const res = await fetcher(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
         if (!res.ok) throw new Error(`DOAJ returned HTTP ${res.status}`);
         const data = await res.json();
-        
+ 
         for (const article of data.results || []) {
           articles.push({
             id: article.id || article.doi || Math.random().toString(36).slice(2),
@@ -352,6 +352,77 @@ function createDOAJClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
   };
 }
 
+function createOpenAlexClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
+  const API = mirror || 'https://api.openalex.org/works';
+
+  return {
+    getSourceId() { return 'openalex'; },
+    async search(queries: string[], signal: AbortSignal, { maxResults = 5 }: SearchOptions) {
+      const articles: SearchResult[] = [];
+      for (const term of queries) {
+        const url = new URL(API);
+        url.searchParams.set('search', term);
+        url.searchParams.set('filter', 'is_oa:true,type:article|preprint');
+        url.searchParams.set('select', 'id,doi,title,publication_year,authorships,open_access,primary_location,topics,abstract_inverted_index');
+        url.searchParams.set('per-page', String(Math.min(200, maxResults)));
+
+        const res = await fetcher(url, {
+          headers: { 'User-Agent': 'AcademicSources/1.0 (https://github.com/FGJ666/academic-sources-plugin)' },
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000)
+        });
+
+        if (!res.ok) {
+          if (res.status === 429) throw new Error('OpenAlex rate limit exceeded. Try again later.');
+          throw new Error(`OpenAlex returned HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const results = data.results || [];
+
+        for (const work of results) {
+          const oa = work.open_access;
+          if (work.is_oa === false || oa?.is_oa === false) continue;
+
+          const oaUrl = oa?.oa_url;
+          const pdfUrl = work.primary_location?.pdf_url;
+          if ((!oaUrl || oaUrl === '') && (!pdfUrl || pdfUrl === '')) continue;
+
+          const abstractIndex = work.abstract_inverted_index;
+          let abstract = '';
+          if (abstractIndex && typeof abstractIndex === 'object') {
+            const entries: [number, string][] = [];
+            for (const [word, positions] of Object.entries(abstractIndex)) {
+              if (Array.isArray(positions)) {
+                for (const pos of positions) {
+                  if (typeof pos === 'number') entries.push([pos, word]);
+                }
+              }
+            }
+            entries.sort((a, b) => a[0] - b[0]);
+            abstract = entries.map(([, word]) => word).join(' ');
+          }
+
+          articles.push({
+            id: String(work.id).replace('https://openalex.org/', ''),
+            title: work.title || 'Untitled',
+            authors: (work.authorships || []).map((a: any) => a.author?.display_name).filter(Boolean),
+            doi: work.doi ? work.doi.replace('https://doi.org/', '') : undefined,
+            url: work.doi || work.primary_location?.landing_page_url || work.id,
+            source: 'openalex',
+            publishedDate: work.publication_year ? String(work.publication_year) : undefined,
+            abstract,
+            categories: (work.topics || []).map((t: any) => t.display_name).filter(Boolean),
+          });
+
+          if (articles.length >= maxResults) break;
+        }
+        if (articles.length >= maxResults) break;
+      }
+      return articles.slice(0, maxResults);
+    },
+  };
+}
+
 function createSourceClient(sourceId: string, fetcher: HttpFetcher, userAgent: string, mirror?: string): SourceClient | null {
   switch (sourceId) {
     case 'wikipedia': return createWikipediaClient(fetcher, userAgent);
@@ -359,6 +430,7 @@ function createSourceClient(sourceId: string, fetcher: HttpFetcher, userAgent: s
     case 'pubmed': return createPubMedClient(fetcher, mirror);
     case 'semantic-scholar': return createSemanticScholarClient(fetcher, mirror);
     case 'doaj': return createDOAJClient(fetcher, mirror);
+    case 'openalex': return createOpenAlexClient(fetcher, mirror);
     default: return null;
   }
 }
@@ -507,6 +579,7 @@ export function activate(ctx: ActivationContext, fetcher: HttpFetcher = globalTh
         'pubmed': 'PubMed',
         'semantic-scholar': 'Semantic Scholar',
         'doaj': 'DOAJ',
+        'openalex': 'OpenAlex',
       };
       
       // Track per-source outcomes for detailed error reporting
@@ -613,6 +686,7 @@ export {
   createPubMedClient,
   createSemanticScholarClient,
   createDOAJClient,
+  createOpenAlexClient,
   parseQueries,
   removeFileReferences,
   sourceDocument,

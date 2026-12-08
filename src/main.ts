@@ -158,6 +158,7 @@ const SOURCE_LABELS: Record<string, string> = {
   pubmed: 'PubMed',
   doaj: 'DOAJ (Directory of Open Access Journals)',
   'semantic-scholar': 'Semantic Scholar',
+  openalex: 'OpenAlex',
 };
 
 const DEFAULT_SOURCES = [
@@ -166,6 +167,7 @@ const DEFAULT_SOURCES = [
   { id: 'pubmed', name: 'PubMed' },
   { id: 'doaj', name: 'DOAJ (Directory of Open Access Journals)' },
   { id: 'semantic-scholar', name: 'Semantic Scholar' },
+  { id: 'openalex', name: 'OpenAlex' },
 ];
 
 export function activate(ctx: {
