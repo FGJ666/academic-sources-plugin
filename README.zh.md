@@ -4,7 +4,7 @@
 
 把真实的学术论文附加到你的下一条消息。Academic Sources 会用低成本模型规划检索，查询你启用的来源，去掉重复条目，并把论文正文作为课程来源附加——让智能体依据原始文献回答，而不是凭记忆猜测。
 
-支持 **Wikipedia、arXiv、PubMed、DOAJ 和 Semantic Scholar**，每个来源可单独开关。
+支持 **Wikipedia、arXiv、PubMed、DOAJ、Semantic Scholar 和 OpenAlex**，每个来源可单独开关。
 
 ## 功能
 
@@ -71,6 +71,7 @@ node scripts/install-plugin-local.mjs "<插件目录>"
 | **PubMed** | 生物医学文献 | NCBI E-utilities | 两步：检索 + 获取；仅摘要 |
 | **DOAJ** | 开放获取期刊 | DOAJ API v2 | 书目元数据与摘要 |
 | **Semantic Scholar** | 带引用上下文的 CS/AI 论文 | Graph API | 可能限流；表现为来源警告而非整体失败 |
+| **OpenAlex** | 跨学科开放获取论文：经济学、化学、预印本（SSRN、NBER、ChemRxiv、bioRxiv） | OpenAlex API | 免费、无需密钥；仅保留有开放获取全文链接的论文 |
 
 每个来源请求有 30 秒超时；整个检索受 **Timeout** 限制。
 

@@ -4,7 +4,7 @@
 
 Adjunta artículos académicos reales a tu siguiente mensaje. Academic Sources planifica la búsqueda con tu modelo económico, consulta las fuentes que habilites, elimina duplicados y adjunta el texto de los artículos como fuentes de la lección, para que el agente responda desde la literatura primaria en lugar de improvisar.
 
-Compatible con **Wikipedia, arXiv, PubMed, DOAJ y Semantic Scholar**, cada una con su propio interruptor.
+Compatible con **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar y OpenAlex**, cada una con su propio interruptor.
 
 ## Qué hace
 
@@ -71,6 +71,7 @@ Al menos una fuente debe permanecer activa.
 | **PubMed** | Literatura biomédica | NCBI E-utilities | Dos pasos: búsqueda y descarga; solo resúmenes |
 | **DOAJ** | Revistas de acceso abierto | DOAJ API v2 | Metadatos bibliográficos y resúmenes |
 | **Semantic Scholar** | Artículos de informática/IA con citas | Graph API | Puede limitar la frecuencia; se muestra como aviso, no como fallo total |
+| **OpenAlex** | Obras OA multidisciplinares: economía, química, preprints (SSRN, NBER, ChemRxiv, bioRxiv) | OpenAlex API | Gratis, sin clave; solo se conservan obras con enlace a texto completo en acceso abierto |
 
 Cada petición a una fuente tiene un tiempo límite de 30 segundos; la búsqueda completa está acotada por **Timeout**.
 

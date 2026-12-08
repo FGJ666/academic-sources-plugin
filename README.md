@@ -4,7 +4,7 @@
 
 Attach real academic papers to your next chat message. Academic Sources plans a search with your cheap model, queries the sources you enable, deduplicates what comes back, and attaches the article text as lesson sources — so the agent answers from primary literature instead of guessing.
 
-Supports **Wikipedia, arXiv, PubMed, DOAJ, and Semantic Scholar**, each toggleable on its own.
+Supports **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar, and OpenAlex**, each toggleable on its own.
 
 ## What it does
 
@@ -71,6 +71,7 @@ At least one source must stay enabled.
 | **PubMed** | Biomedical literature | NCBI E-utilities | Two-step search + fetch; abstracts only |
 | **DOAJ** | Open-access journals across fields | DOAJ API v2 | Bibliographic metadata and abstracts |
 | **Semantic Scholar** | CS/AI papers with citation context | Graph API | May rate-limit; surfaced as a source warning, not a hard failure |
+| **OpenAlex** | Multidisciplinary open-access works: economics, chemistry, preprints (SSRN, NBER, ChemRxiv, bioRxiv) | OpenAlex API | Free, no key required; keeps only works with an open-access full-text link |
 
 Each source request has a 30-second timeout; the whole lookup is bounded by the **Timeout** setting.
 
