@@ -1,6 +1,6 @@
 {
   "name": "academic-sources-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
   "type": "module",
   "private": true,
