@@ -18,14 +18,14 @@
 
 ## 安装
 
-需要 **LearnHarness 0.7.0+**，并配置好 **Cheap** 模型槽位（仅用于规划检索）。
+需要 **LearnHarness 0.9.1+**，并配置好 **Cheap** 模型槽位（仅用于规划检索）。
 
 ### 从 Release 安装（无需构建）
 
-从[最新 Release](https://github.com/FGJ666/academic-sources-plugin/releases/latest)下载 `academic-sources-dist.zip`，解压到插件目录：
+从[最新 Release](https://github.com/FGJ666/academic-sources-plugin/releases/latest)下载 `academic-sources-0.2.1.zip`，解压到插件目录：
 
 ```bash
-unzip academic-sources-dist.zip -d "<插件目录>/academic-sources/dist"
+unzip academic-sources-0.2.1.zip -d "<插件目录>/academic-sources/dist"
 ```
 
 ### 从源码构建

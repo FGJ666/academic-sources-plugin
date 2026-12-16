@@ -18,14 +18,14 @@ Supports **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar, and OpenAlex**, eac
 
 ## Install
 
-Requires **LearnHarness 0.7.0+** and a configured **Cheap** model slot (used only for query planning).
+Requires **LearnHarness 0.9.1+** and a configured **Cheap** model slot (used only for query planning).
 
 ### From Releases (no build needed)
 
-Download `academic-sources-dist.zip` from the [latest release](https://github.com/FGJ666/academic-sources-plugin/releases/latest) and unzip it into your plugins directory:
+Download `academic-sources-0.2.1.zip` from the [latest release](https://github.com/FGJ666/academic-sources-plugin/releases/latest) and unzip it into your plugins directory:
 
 ```bash
-unzip academic-sources-dist.zip -d "<plugins-dir>/academic-sources/dist"
+unzip academic-sources-0.2.1.zip -d "<plugins-dir>/academic-sources/dist"
 ```
 
 ### From source

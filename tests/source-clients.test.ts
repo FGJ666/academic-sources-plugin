@@ -436,6 +436,55 @@ describe("Source Clients", () => {
   });
 
   describe("PubMed Client", () => {
+    it("parses live efetch payloads: attributed PMID, labelled multi-part abstract, inline tags, entities", async () => {
+      const searchResponse = jsonResponse({ esearchresult: { idlist: ["38839268"] } });
+      // Shape captured from the real efcgi rettype=abstract output (2026-12):
+      // <PMID Version="1">…</PMID>, AbstractText sections with Label/NLMCategory
+      // attributes, numeric entities, inline markup inside ArticleTitle.
+      const fetchXml = `<?xml version="1.0"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation Status="MEDLINE" Owner="NLM">
+      <PMID Version="1">38839268</PMID>
+      <Article>
+        <ArticleTitle>Aspirin for <i>primary</i> prevention &amp; cardiovascular death.</ArticleTitle>
+        <Abstract>
+          <AbstractText Label="BACKGROUND" NLMCategory="ESSENTIALL">During the past 30&#x2005;years, several trials&#x2019; results varied.</AbstractText>
+          <AbstractText Label="METHODS">Randomised comparison of aspirin vs placebo.</AbstractText>
+        </Abstract>
+        <AuthorList CompleteYN="Y">
+          <Author ValidYN="Y"><LastName>Smith</LastName><ForeName>John</ForeName></Author>
+        </AuthorList>
+        <PubDate><Year>2024</Year></PubDate>
+      </Article>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList><ArticleId IdType="doi">10.1001/live.1</ArticleId></ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+</PubmedArticleSet>`;
+
+      const fetcher = createMockFetcher(
+        new Map([
+          ["esearch.fcgi", searchResponse],
+          ["efetch.fcgi", xmlResponse(fetchXml)],
+        ])
+      );
+
+      const client = createPubMedClient(fetcher);
+      const results = await client.search(["aspirin"], mockSignal, defaultOptions);
+
+      expect(results.length).toBe(1);
+      expect(results[0].id).toBe("38839268");
+      expect(results[0].url).toBe("https://pubmed.ncbi.nlm.nih.gov/38839268/");
+      expect(results[0].title).toBe("Aspirin for primary prevention & cardiovascular death.");
+      // every AbstractText section contributes, labelled ones get their label as prefix
+      expect(results[0].abstract).toContain("BACKGROUND: During the past 30 years, several trials\u2019 results varied.");
+      expect(results[0].abstract).toContain("METHODS: Randomised comparison of aspirin vs placebo.");
+      expect(results[0].doi).toBe("10.1001/live.1");
+      expect(results[0].authors).toEqual(["John Smith"]);
+    });
+
     it("should perform two-step search (esearch + efetch)", async () => {
       const searchResponse = jsonResponse({
         esearchresult: { idlist: ["12345678", "87654321"] },

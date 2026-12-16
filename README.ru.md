@@ -18,14 +18,14 @@
 
 ## Установка
 
-Нужны **LearnHarness 0.7.0+** и настроенный слот **Cheap** (используется только для планирования запросов).
+Нужны **LearnHarness 0.9.1+** и настроенный слот **Cheap** (используется только для планирования запросов).
 
 ### Из релиза (сборка не нужна)
 
-Скачайте `academic-sources-dist.zip` из [последнего релиза](https://github.com/FGJ666/academic-sources-plugin/releases/latest) и распакуйте в папку плагинов:
+Скачайте `academic-sources-0.2.1.zip` из [последнего релиза](https://github.com/FGJ666/academic-sources-plugin/releases/latest) и распакуйте в папку плагинов:
 
 ```bash
-unzip academic-sources-dist.zip -d "<папка-плагинов>/academic-sources/dist"
+unzip academic-sources-0.2.1.zip -d "<папка-плагинов>/academic-sources/dist"
 ```
 
 ### Из исходников

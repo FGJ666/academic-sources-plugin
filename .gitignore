@@ -5,5 +5,5 @@ dist/
 .vscode/
 .idea/
 *.tsbuildinfo
-academic-sources-dist.zip
+academic-sources-*.zip
 IDEA.md

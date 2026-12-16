@@ -218,6 +218,25 @@ function createArxivClient(fetcher: HttpFetcher, mirror?: string, userAgent?: st
   };
 }
 
+function stripInlineTags(text: string): string {
+  return text.replace(/<[^>]+>/g, '');
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function cleanProse(text: string): string {
+  return decodeXmlEntities(stripInlineTags(text)).replace(/\s+/g, ' ').trim();
+}
+
 function createPubMedClient(fetcher: HttpFetcher, mirror?: string): SourceClient {
   const API = mirror || 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
   
@@ -251,19 +270,29 @@ function createPubMedClient(fetcher: HttpFetcher, mirror?: string): SourceClient
         
         const articles_xml = xml.match(/<PubmedArticle>[\s\S]*?<\/PubmedArticle>/g) || [];
         for (const articleXml of articles_xml) {
-          const pmidMatch = articleXml.match(/<PMID>(.*?)<\/PMID>/);
-          const titleMatch = articleXml.match(/<ArticleTitle>(.*?)<\/ArticleTitle>/);
-          const abstractMatch = articleXml.match(/<AbstractText>(.*?)<\/AbstractText>/);
+          // Live efcgi payloads carry attributes: <PMID Version="1">,
+          // <AbstractText Label="…" NLMCategory="…"> with multi-section
+          // abstracts, inline markup and numeric entities inside texts.
+          const pmidMatch = articleXml.match(/<PMID[^>]*>(.*?)<\/PMID>/);
+          const titleMatch = articleXml.match(/<ArticleTitle>([\s\S]*?)<\/ArticleTitle>/);
+          const abstractParts = [...articleXml.matchAll(/<AbstractText([^>]*)>([\s\S]*?)<\/AbstractText>/g)]
+            .map((m) => {
+              const label = m[1].match(/Label="([^"]*)"/)?.[1];
+              const body = cleanProse(m[2]);
+              return body ? (label ? `${label}: ${body}` : body) : '';
+            })
+            .filter(Boolean);
+          const abstract = abstractParts.join(' ');
           const pubDateMatch = articleXml.match(/<PubDate>[\s\S]*?<Year>(.*?)<\/Year>[\s\S]*?<\/PubDate>/);
-          const authorMatches = [...articleXml.matchAll(/<Author>[\s\S]*?<LastName>(.*?)<\/LastName>[\s\S]*?<ForeName>(.*?)<\/ForeName>[\s\S]*?<\/Author>/g)];
+          const authorMatches = [...articleXml.matchAll(/<Author[^>]*>[\s\S]*?<LastName>(.*?)<\/LastName>[\s\S]*?<ForeName>(.*?)<\/ForeName>[\s\S]*?<\/Author>/g)];
           const doiMatch = articleXml.match(/<ArticleId IdType="doi">(.*?)<\/ArticleId>/);
           
-          if (pmidMatch && titleMatch && abstractMatch) {
+          if (pmidMatch && titleMatch && abstract) {
             articles.push({
               id: pmidMatch[1],
-              title: titleMatch[1].replace(/\s+/g, ' ').trim(),
+              title: cleanProse(titleMatch[1]),
               authors: authorMatches.map(m => `${m[2]} ${m[1]}`).slice(0, 10),
-              abstract: abstractMatch[1].replace(/\s+/g, ' ').trim(),
+              abstract,
               url: `https://pubmed.ncbi.nlm.nih.gov/${pmidMatch[1]}/`,
               source: 'pubmed',
               publishedDate: pubDateMatch?.[1],

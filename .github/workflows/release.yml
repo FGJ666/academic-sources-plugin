@@ -29,7 +29,7 @@ jobs:
           PUSHED_TAG: ${{ github.ref_name }}
         run: |
           tag="${REQUESTED_TAG:-$PUSHED_TAG}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "Refusing unexpected tag: $tag" >&2
             exit 1
           fi
@@ -49,17 +49,31 @@ jobs:
       - name: Build plugin
         run: npm run build
 
+      # Zip name is derived from the built manifest (<id>-<version>.zip), never
+      # hardcoded here, so the artifact always matches the release it belongs to.
       - name: Package dist
+        run: node scripts/package-zip.mjs | tee package.log && grep -o 'ZIP_PATH=[^ ]*' package.log >> "$GITHUB_ENV"
+
+      # Catalog rule: exactly one zip asset per release. Drop every .zip already
+      # attached (manual upload or an older naming scheme, or a re-dispatch)
+      # before uploading the canonical one, so re-runs stay idempotent.
+      - name: Clean stale zip assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd dist
-          zip -r ../academic-sources-dist.zip .
-          cd ..
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq .id 2>/dev/null || true)"
+          [ -z "$release_id" ] && { echo "No existing release for $RELEASE_TAG; nothing to clean."; exit 0; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --paginate \
+            --jq '.[] | select(.name | endswith(".zip")) | .id' \
+          | while read -r asset_id; do
+              [ -n "$asset_id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            done
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          files: academic-sources-dist.zip
+          files: ${{ env.ZIP_PATH }}
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

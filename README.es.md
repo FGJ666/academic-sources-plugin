@@ -18,14 +18,14 @@ Compatible con **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar y OpenAlex**, 
 
 ## Instalación
 
-Requiere **LearnHarness 0.7.0+** y un espacio de modelo **Cheap** configurado (solo para planificar la búsqueda).
+Requiere **LearnHarness 0.9.1+** y un espacio de modelo **Cheap** configurado (solo para planificar la búsqueda).
 
 ### Desde un Release (sin compilar)
 
-Descarga `academic-sources-dist.zip` del [último release](https://github.com/FGJ666/academic-sources-plugin/releases/latest) y descomprímelo en tu carpeta de plugins:
+Descarga `academic-sources-0.2.1.zip` del [último release](https://github.com/FGJ666/academic-sources-plugin/releases/latest) y descomprímelo en tu carpeta de plugins:
 
 ```bash
-unzip academic-sources-dist.zip -d "<carpeta-de-plugins>/academic-sources/dist"
+unzip academic-sources-0.2.1.zip -d "<carpeta-de-plugins>/academic-sources/dist"
 ```
 
 ### Desde el código fuente

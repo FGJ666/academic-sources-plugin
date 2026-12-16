@@ -1,7 +1,7 @@
 {
   "name": "academic-sources-plugin",
-  "version": "0.2.0",
-  "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia) for your next message and attach article text as lesson sources.",
+  "version": "0.2.1",
+  "description": "Search academic sources (arXiv, PubMed, DOAJ, Semantic Scholar, Wikipedia, OpenAlex) for your next message and attach article text as lesson sources.",
   "type": "module",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -24,6 +24,7 @@
     "doaj",
     "semantic-scholar",
     "wikipedia",
+    "openalex",
     "literature-search"
   ],
   "scripts": {
@@ -31,8 +32,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "install:local": "node scripts/install-plugin-local.mjs",
-    "release:zip": "npm run build && cd dist && zip -r ../academic-sources-dist.zip . && cd .. && echo 'Created academic-sources-dist.zip'"
+    "install:local": "npm run build && node scripts/install-plugin-local.mjs",
+    "package:zip": "node scripts/package-zip.mjs",
+    "release:zip": "npm run build && node scripts/package-zip.mjs"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
