@@ -53,6 +53,15 @@ if (typeof CSSStyleSheet !== 'undefined' && typeof document.adoptedStyleSheets !
       position: absolute !important;
       left: -9999px !important;
     }
+    /* The host renders dropdown triggers (data-thin-select) as shrinkable flex
+       items with min-w-0, so long row descriptions squeeze the trigger down to
+       just the chevron and the selected number becomes unreadable. Keep the
+       trigger content-sized inside the plugin dialog. */
+    [data-academic-sources-dialog] [data-thin-select] {
+      flex-shrink: 0;
+      min-width: 3.5rem;
+      justify-content: space-between;
+    }
   `);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, styleSheet];
 } else {
@@ -97,6 +106,11 @@ if (typeof CSSStyleSheet !== 'undefined' && typeof document.adoptedStyleSheets !
       pointer-events: none !important;
       position: absolute !important;
       left: -9999px !important;
+    }
+    [data-academic-sources-dialog] [data-thin-select] {
+      flex-shrink: 0;
+      min-width: 3.5rem;
+      justify-content: space-between;
     }
   `;
   document.head.appendChild(style);
