@@ -6,6 +6,8 @@
 
 Поддерживаются **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar и OpenAlex** — каждый источник включается отдельно.
 
+![Academic Sources в действии: настройка источников, прогресс-бар над полем ввода, прикреплённые статьи](assets/academic-sources-demo.gif)
+
 ## Что делает плагин
 
 - **Планирует поиск** — через слот *Cheap* в LearnHarness превращает запрос в 1–10 конкретных поисковых тем.

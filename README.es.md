@@ -6,6 +6,8 @@ Adjunta artículos académicos reales a tu siguiente mensaje. Academic Sources p
 
 Compatible con **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar y OpenAlex**, cada una con su propio interruptor.
 
+![Academic Sources en acción: configura las fuentes, observa la barra de progreso sobre el compositor y obtén artículos adjuntos](assets/academic-sources-demo.gif)
+
 ## Qué hace
 
 - **Planifica la búsqueda** — usa el espacio *Cheap* de LearnHarness para convertir tu petición en 1–10 temas de búsqueda concretos.

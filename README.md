@@ -6,6 +6,8 @@ Attach real academic papers to your next chat message. Academic Sources plans a 
 
 Supports **Wikipedia, arXiv, PubMed, DOAJ, Semantic Scholar, and OpenAlex**, each toggleable on its own.
 
+![Academic Sources in action: configure sources, watch the progress bar above the composer, get papers attached to your message](assets/academic-sources-demo.gif)
+
 ## What it does
 
 - **Plans the search** — uses the LearnHarness *Cheap* model slot to turn your request into 1–10 concrete search topics.

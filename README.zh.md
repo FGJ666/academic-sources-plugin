@@ -6,6 +6,8 @@
 
 支持 **Wikipedia、arXiv、PubMed、DOAJ、Semantic Scholar 和 OpenAlex**，每个来源可单独开关。
 
+![Academic Sources 实际效果：配置来源、查看输入框上方的进度条、论文自动附加](assets/academic-sources-demo.gif)
+
 ## 功能
 
 - **规划检索** — 通过 LearnHarness 的 *Cheap* 模型槽位，把请求拆成 1–10 个具体检索主题。
