@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { DEFAULT_SOURCES } from "../src/contract.js";
 
 // JSDOM setup
@@ -255,6 +256,37 @@ describe("Frontend UI - Source Selection", () => {
       expect(sourceRow?.description).toBe(`Enable ${source.name} for search`);
     }
     
+    cleanup();
+  });
+
+  it("should guard dialog dropdown triggers from collapsing under long descriptions", () => {
+    // The host renders dropdown triggers as [data-thin-select] flex items with
+    // min-w-0; without a shrink guard, long row descriptions squeeze the
+    // Minimum searches / Articles per search boxes down to just the chevron.
+    const cleanup = setupAndOpenDialog();
+
+    const tags = Array.from(document.querySelectorAll("style"))
+      .map((s) => s.textContent ?? "")
+      .join("\n");
+    let adopted = "";
+    try {
+      const sheets = (document as unknown as { adoptedStyleSheets?: ArrayLike<{ cssRules?: ArrayLike<{ cssText?: string }> }> }).adoptedStyleSheets ?? [];
+      for (const sheet of Array.from(sheets)) {
+        adopted += Array.from(sheet.cssRules ?? []).map((rule) => rule.cssText ?? "").join("\n");
+      }
+    } catch {
+      /* constructible stylesheets are not readable in this environment */
+    }
+    const css = `${tags}\n${adopted}`;
+    expect(css).toMatch(/\[data-academic-sources-dialog\]\s*\[data-thin-select\]/);
+    expect(css).toMatch(/flex-shrink:\s*0/);
+    expect(css).toMatch(/min-width:/);
+
+    // The packaged stylesheet (manifest "styles") must carry the same guard.
+    const packaged = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+    expect(packaged).toMatch(/\[data-academic-sources-dialog\]\s*\[data-thin-select\]/);
+    expect(packaged).toMatch(/flex-shrink:\s*0/);
+
     cleanup();
   });
 

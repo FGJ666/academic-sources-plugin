@@ -55,6 +55,14 @@
   gap: 1rem;
 }
 
+/* Host dropdown triggers are shrinkable flex items with min-w-0; long row
+   descriptions squeeze them down to the chevron only. Keep them readable. */
+[data-academic-sources-dialog] [data-thin-select] {
+  flex-shrink: 0;
+  min-width: 3.5rem;
+  justify-content: space-between;
+}
+
 .lh-academic-sources-setting-row {
   display: flex;
   flex-direction: column;
